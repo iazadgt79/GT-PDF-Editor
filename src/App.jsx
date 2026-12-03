@@ -17,7 +17,11 @@ import {
   addPageNumbersToDoc,
   searchTextInPdf,
   createZipArchive,
-  unlockPdfWithPassword
+  unlockPdfWithPassword,
+  cropPdfPages,
+  rotateAllPagesInDoc,
+  insertBlankPageInDoc,
+  makePageSearchableWithOcr
 } from './utils/pdfEngine';
 import Toolbar from './components/Toolbar';
 import SidebarThumbnails from './components/SidebarThumbnails';
@@ -35,6 +39,8 @@ import SecurityModal from './components/SecurityModal';
 import OcrModal from './components/OcrModal';
 import StampModal from './components/StampModal';
 import PasswordPromptModal from './components/PasswordPromptModal';
+import CropModal from './components/CropModal';
+import ImageToPdfModal from './components/ImageToPdfModal';
 import {
   FileUp,
   Sparkles,
@@ -121,6 +127,8 @@ export default function App() {
   const [isSecurityModalOpen, setIsSecurityModalOpen] = useState(false);
   const [isOcrModalOpen, setIsOcrModalOpen] = useState(false);
   const [isStampModalOpen, setIsStampModalOpen] = useState(false);
+  const [isCropModalOpen, setIsCropModalOpen] = useState(false);
+  const [isImageToPdfModalOpen, setIsImageToPdfModalOpen] = useState(false);
   const [showFormsModal, setShowFormsModal] = useState(false);
 
   // Baked bytes snapshot passed to Compress / MultiMerge / Security modals so edits are never lost
@@ -969,6 +977,69 @@ export default function App() {
     e.target.value = '';
   };
 
+  // Apply Crop PDF
+  const handleApplyCrop = async (cropOptions) => {
+    if (!pdfBytes) return;
+    setIsSaving(true);
+    try {
+      const baseBytes = await getBakedCurrentBytes();
+      const newBytes = await cropPdfPages(baseBytes, cropOptions);
+      await loadPdfData(newBytes, fileName, activeView === 'dashboard' ? 'editor' : activeView, { replaceActive: true });
+      setSavedFileBanner({ path: fileName, msg: 'সফলভাবে পিডিএফ ক্রপ করা হয়েছে!' });
+    } catch (err) {
+      setSavedFileBanner({ path: fileName, msg: 'ক্রপ ত্রুটি: ' + err.message });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Rotate All Pages (Page Organizer)
+  const handleRotateAllPages = async (clockwise = true) => {
+    if (!pdfBytes) return;
+    setIsSaving(true);
+    try {
+      const baseBytes = await getBakedCurrentBytes();
+      const newBytes = await rotateAllPagesInDoc(baseBytes, clockwise);
+      await loadPdfData(newBytes, fileName, activeView, { replaceActive: true });
+      setSavedFileBanner({ path: fileName, msg: 'সব পৃষ্ঠা ৯০° ঘোরানো হয়েছে!' });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Insert Blank Page (Page Organizer)
+  const handleInsertBlankPage = async () => {
+    if (!pdfBytes) return;
+    setIsSaving(true);
+    try {
+      const baseBytes = await getBakedCurrentBytes();
+      const newBytes = await insertBlankPageInDoc(baseBytes);
+      await loadPdfData(newBytes, fileName, activeView, { replaceActive: true });
+      setSavedFileBanner({ path: fileName, msg: 'নতুন খালি পৃষ্ঠা যুক্ত করা হয়েছে!' });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Apply Searchable Invisible OCR Text Layer
+  const handleMakeSearchablePdf = async (ocrResult) => {
+    if (!pdfBytes || !ocrResult) return;
+    setIsSaving(true);
+    try {
+      const baseBytes = await getBakedCurrentBytes();
+      const searchableBytes = await makePageSearchableWithOcr(baseBytes, currentPage, ocrResult);
+      await loadPdfData(searchableBytes, fileName, 'editor', { replaceActive: true });
+      setSavedFileBanner({
+        path: fileName,
+        msg: `পৃষ্ঠা ${currentPage}-এ ${ocrResult.words.length}টি শব্দের অদৃশ্য সার্চেবল লেয়ার যুক্ত হয়েছে! Ctrl+F দিয়ে খুঁজুন।`
+      });
+    } catch (err) {
+      setSavedFileBanner({ path: fileName, msg: 'সার্চেবল OCR ত্রুটি: ' + err.message });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   // Apply Watermark from Custom Modal (Auto-bakes edits first)
   const handleApplyWatermark = async (options) => {
     if (!pdfBytes) return;
@@ -1040,6 +1111,15 @@ export default function App() {
       case 'organize':
         if (await ensurePdf('organizer')) setActiveView('organizer');
         break;
+      case 'crop':
+        if (await ensurePdf()) setIsCropModalOpen(true);
+        break;
+      case 'redact':
+        if (await ensurePdf('editor')) {
+          setCurrentTool('redact');
+          setActiveView('editor');
+        }
+        break;
       case 'split':
         if (await ensurePdf()) setIsSplitModalOpen(true);
         break;
@@ -1062,7 +1142,7 @@ export default function App() {
         if (await ensurePdf()) await handleExportPdfToImages();
         break;
       case 'img-to-pdf':
-        imageToPdfInputRef.current?.click();
+        setIsImageToPdfModalOpen(true);
         break;
       case 'watermark':
         if (await ensurePdf()) setIsWatermarkModalOpen(true);
@@ -1301,6 +1381,8 @@ export default function App() {
           pageCount={pageCount}
           thumbnails={thumbnails}
           onRotatePage={handleRotatePage}
+          onRotateAllPages={handleRotateAllPages}
+          onInsertBlankPage={handleInsertBlankPage}
           onDeletePage={handleDeletePage}
           onMovePage={handleMovePage}
           onDeleteMultiplePages={handleDeleteMultiplePages}
@@ -1541,6 +1623,7 @@ export default function App() {
         onClose={() => setIsOcrModalOpen(false)}
         pdfProxy={pdfProxy}
         currentPage={currentPage}
+        onMakeSearchablePdf={handleMakeSearchablePdf}
         onInsertTextToPage={(text) => {
           handleAddAnnotation({
             id: 'ocr_txt_' + Date.now(),
@@ -1556,6 +1639,24 @@ export default function App() {
             viewWidth: 600,
             viewHeight: 800
           });
+        }}
+      />
+
+      <CropModal
+        isOpen={isCropModalOpen}
+        onClose={() => setIsCropModalOpen(false)}
+        currentPage={currentPage}
+        pageCount={pageCount}
+        previewThumb={thumbnails[currentPage]}
+        onApply={handleApplyCrop}
+      />
+
+      <ImageToPdfModal
+        isOpen={isImageToPdfModalOpen}
+        onClose={() => setIsImageToPdfModalOpen(false)}
+        onCreated={async (bytes, name, count) => {
+          await loadPdfData(bytes, name, 'editor');
+          setSavedFileBanner({ path: name, msg: `${count}টি ছবি দিয়ে নতুন পিডিএফ তৈরি সম্পন্ন হয়েছে!` });
         }}
       />
 

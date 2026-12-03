@@ -28,7 +28,8 @@ import {
   Stamp,
   Search,
   Printer,
-  ScanText
+  ScanText,
+  EyeOff
 } from 'lucide-react';
 
 export default function Toolbar({
@@ -71,6 +72,7 @@ export default function Toolbar({
     { id: 'select', label: 'সিলেক্ট', icon: MousePointer },
     { id: 'editText', label: 'লেখা এডিট', icon: FileEdit, highlight: true },
     { id: 'whiteout', label: 'হোয়াইটআউট', icon: Eraser },
+    { id: 'redact', label: 'রিড্যাক্ট (স্থায়ী)', icon: EyeOff },
     { id: 'text', label: 'নতুন টেক্সট', icon: Type },
     { id: 'pen', label: 'পেন', icon: Pen },
     { id: 'highlighter', label: 'হাইলাইটার', icon: Highlighter },

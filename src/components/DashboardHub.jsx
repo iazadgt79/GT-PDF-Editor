@@ -18,7 +18,9 @@ import {
   Lock,
   ScanText,
   Clock,
-  FileText
+  FileText,
+  Crop,
+  EyeOff
 } from 'lucide-react';
 
 export default function DashboardHub({
@@ -59,12 +61,34 @@ export default function DashboardHub({
       id: 'organize',
       title: 'পেজ অর্গানাইজার',
       category: 'organize',
-      badge: 'ভিজ্যুয়াল গ্রিড',
+      badge: 'ড্র্যাগ ও ড্রপ',
       badgeColor: 'bg-teal-600',
-      description: 'সব পেজ গ্রিড ভিউতে সাজান, রোটেট ও ব্যাচ ডিলিট করুন।',
+      description: 'ড্র্যাগ করে পেজ সাজান, সব রোটেট, খালি পেজ ও ব্যাচ ডিলিট।',
       icon: LayoutGrid,
       color: 'from-teal-600 to-cyan-600',
       shadow: 'shadow-teal-500/20'
+    },
+    {
+      id: 'crop',
+      title: 'পিডিএফ ক্রপ করুন',
+      category: 'organize',
+      badge: 'নতুন',
+      badgeColor: 'bg-cyan-600',
+      description: 'সব বা নির্দিষ্ট পৃষ্ঠার অতিরিক্ত মার্জিন কেটে ক্রপ করুন।',
+      icon: Crop,
+      color: 'from-sky-600 to-cyan-600',
+      shadow: 'shadow-cyan-500/20'
+    },
+    {
+      id: 'redact',
+      title: 'স্থায়ী রিড্যাক্ট (Redact)',
+      category: 'security',
+      badge: 'নতুন',
+      badgeColor: 'bg-red-600',
+      description: 'গোপন তথ্য কালো করে নিচের টেক্সট স্থায়ীভাবে মুছে ফেলুন।',
+      icon: EyeOff,
+      color: 'from-red-700 to-rose-700',
+      shadow: 'shadow-red-500/20'
     },
     {
       id: 'split',
@@ -125,9 +149,9 @@ export default function DashboardHub({
       id: 'img-to-pdf',
       title: 'Image to PDF',
       category: 'convert',
-      badge: 'ছবি থেকে',
+      badge: 'A4 / মার্জিন',
       badgeColor: 'bg-pink-600',
-      description: 'এক বা একাধিক ছবি দিয়ে মুহূর্তেই নতুন পিডিএফ বানান।',
+      description: 'A4/Letter সাইজ ও মার্জিনসহ একাধিক ছবি দিয়ে PDF বানান।',
       icon: FilePlus,
       color: 'from-pink-600 to-rose-600',
       shadow: 'shadow-pink-500/20'
@@ -136,9 +160,9 @@ export default function DashboardHub({
       id: 'watermark',
       title: 'ওয়াটারমার্ক যোগ',
       category: 'security',
-      badge: 'লাইভ প্রিভিউ',
+      badge: 'টেক্সট / লোগো',
       badgeColor: 'bg-violet-600',
-      description: 'কাস্টম রঙ, অ্যাঙ্গেল ও স্বচ্ছতাসহ সব পৃষ্ঠায় জলছাপ বসান।',
+      description: 'টেক্সট, কোম্পানির লোগো ও ৩×৩ মোজাইক জলছাপ বসান।',
       icon: Stamp,
       color: 'from-violet-600 to-purple-600',
       shadow: 'shadow-violet-500/20'
@@ -176,7 +200,7 @@ export default function DashboardHub({
         <div className="text-center space-y-2.5 pt-1">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-semibold">
             <Zap className="w-3.5 h-3.5" />
-            <span>GT PDF Editor v2.1 • লোকাল প্রসেসিং • বাংলা ইউনিকোড সাপোর্ট</span>
+            <span>GT PDF Editor v2.3 • ১৪টি প্রো টুল • লোকাল প্রসেসিং • বাংলা ইউনিকোড</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
             সব পিডিএফ টুল <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">এক জায়গায়</span>
@@ -207,7 +231,7 @@ export default function DashboardHub({
         {/* Category Filter Pills */}
         <div className="flex flex-wrap items-center justify-center gap-2">
           {[
-            { id: 'all', label: 'সব টুল (১২)' },
+            { id: 'all', label: 'সব টুল (১৪)' },
             { id: 'edit', label: 'এডিট, সাইন ও OCR' },
             { id: 'organize', label: 'পেজ সাজান ও মার্জ' },
             { id: 'optimize', label: 'কম্প্রেস' },

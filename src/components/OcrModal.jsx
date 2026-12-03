@@ -1,13 +1,21 @@
 import React, { useState } from 'react';
-import { X, ScanText, Copy, Check, Loader2, PlusCircle } from 'lucide-react';
+import { X, ScanText, Copy, Check, Loader2, PlusCircle, FileSearch } from 'lucide-react';
 import { runOcrOnPage } from '../utils/pdfEngine';
 
-export default function OcrModal({ isOpen, onClose, pdfProxy, currentPage, onInsertTextToPage }) {
+export default function OcrModal({
+  isOpen,
+  onClose,
+  pdfProxy,
+  currentPage,
+  onInsertTextToPage,
+  onMakeSearchablePdf
+}) {
   const [lang, setLang] = useState('ben+eng');
   const [isRunning, setIsRunning] = useState(false);
   const [progress, setProgress] = useState(0);
   const [statusText, setStatusText] = useState('');
   const [extractedText, setExtractedText] = useState('');
+  const [ocrResult, setOcrResult] = useState(null);
   const [copied, setCopied] = useState(false);
 
   if (!isOpen) return null;
@@ -16,12 +24,14 @@ export default function OcrModal({ isOpen, onClose, pdfProxy, currentPage, onIns
     setIsRunning(true);
     setProgress(5);
     setStatusText('OCR ইঞ্জিন চালু হচ্ছে...');
+    setOcrResult(null);
     try {
-      const text = await runOcrOnPage(pdfProxy, currentPage, lang, (pct, status) => {
+      const result = await runOcrOnPage(pdfProxy, currentPage, lang, (pct, status) => {
         setProgress(pct);
         setStatusText(status || 'প্রসেস হচ্ছে...');
       });
-      setExtractedText(text || 'কোনো লেখা পাওয়া যায়নি।');
+      setOcrResult(result);
+      setExtractedText(result.text || 'কোনো লেখা পাওয়া যায়নি।');
     } catch (err) {
       alert('OCR চালাতে সমস্যা হয়েছে: ' + err.message);
     } finally {
@@ -50,7 +60,7 @@ export default function OcrModal({ isOpen, onClose, pdfProxy, currentPage, onIns
         </div>
 
         <p className="text-[11px] text-slate-400 bg-slate-900/60 border border-slate-700/60 px-3 py-2 rounded-lg">
-          💡 নোট: প্রথমবার কোনো ভাষায় OCR চালালে ভাষা-ডেটা একবার ডাউনলোড হয়ে লোকালি ক্যাশ হবে; এরপর থেকে অফলাইনেই চলবে।
+          💡 নোট: প্রথমবার কোনো ভাষায় OCR চালালে ভাষা-ডেটা একবার ডাউনলোড হয়ে লোকালি ক্যাশ হবে। স্ক্যান শেষে আপনি এই পৃষ্ঠায় <b>অদৃশ্য সার্চেবল টেক্সট লেয়ার</b> যুক্ত করে সত্যিকারের Searchable PDF বানাতে পারবেন।
         </p>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -91,23 +101,38 @@ export default function OcrModal({ isOpen, onClose, pdfProxy, currentPage, onIns
         )}
 
         <textarea
-          rows={10}
+          rows={9}
           value={extractedText}
           onChange={(e) => setExtractedText(e.target.value)}
-          placeholder="স্ক্যান করা পৃষ্ঠার লেখা এখানে দেখাবে। আপনি এটি এডিট বা কপি করতে পারবেন..."
+          placeholder="স্ক্যান করা পৃষ্ঠার লেখা এখানে দেখাবে। আপনি এটি কপি করতে বা সার্চেবল PDF লেয়ার হিসেবে যুক্ত করতে পারবেন..."
           className="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-sm text-slate-100 outline-none focus:border-amber-500 font-sans leading-relaxed"
         />
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-700 pt-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={handleCopy}
               disabled={!extractedText}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs text-white disabled:opacity-40"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? 'কপি হয়েছে!' : 'টেক্সট কপি করুন'}</span>
+              <span>{copied ? 'কপি হয়েছে!' : 'কপি'}</span>
             </button>
+
+            {onMakeSearchablePdf && ocrResult?.words?.length > 0 && (
+              <button
+                onClick={() => {
+                  onMakeSearchablePdf(ocrResult);
+                  onClose();
+                }}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs text-white font-bold shadow"
+                title="মূল পৃষ্ঠার ছবি অক্ষুণ্ণ রেখে নিচে অদৃশ্য সার্চেবল টেক্সট লেয়ার যুক্ত করুন"
+              >
+                <FileSearch className="w-3.5 h-3.5" />
+                <span>সার্চেবল PDF বানান ({ocrResult.words.length} শব্দ)</span>
+              </button>
+            )}
+
             {onInsertTextToPage && (
               <button
                 onClick={() => {
@@ -118,7 +143,7 @@ export default function OcrModal({ isOpen, onClose, pdfProxy, currentPage, onIns
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs text-white font-semibold disabled:opacity-40"
               >
                 <PlusCircle className="w-3.5 h-3.5" />
-                <span>পেজে টেক্সট বক্স হিসেবে বসান</span>
+                <span>টেক্সট বক্স বসান</span>
               </button>
             )}
           </div>

@@ -19,4 +19,14 @@ for (const [src, destName] of filesToCopy) {
   }
 }
 
-console.log('[copy-tesseract] Local Tesseract worker & core assets copied to public/tesseract/');
+// Copy bundled Bengali/Unicode font locally for Searchable OCR PDF invisible text layer
+const fontsDir = path.resolve('public/fonts');
+fs.mkdirSync(fontsDir, { recursive: true });
+const bengaliFontSrc = path.resolve(
+  'node_modules/@expo-google-fonts/noto-sans-bengali/400Regular/NotoSansBengali_400Regular.ttf'
+);
+if (fs.existsSync(bengaliFontSrc)) {
+  fs.copyFileSync(bengaliFontSrc, path.join(fontsDir, 'NotoSansBengali-Regular.ttf'));
+}
+
+console.log('[copy-tesseract] Local Tesseract worker, core & Bengali font assets copied.');

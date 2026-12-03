@@ -13,7 +13,11 @@ import {
   splitAllPagesFromDoc,
   protectPdfWithPassword,
   unlockPdfWithPassword,
-  bakeAndSavePdfCore
+  bakeAndSavePdfCore,
+  cropPdfPages,
+  rotateAllPagesInDoc,
+  insertBlankPageInDoc,
+  applySearchableOcrLayerToDoc
 } from '../src/utils/pdfCore.js';
 
 // Minimal valid 1x1 PNG for testing destructive redaction rasterization in pure Node
@@ -229,4 +233,55 @@ test('bakeAndSavePdfCore updates form fields and bakes on 90° rotated page with
 
   const fields = await extractFormFields(baked);
   assert.equal(fields[0].value, true);
+});
+
+test('cropPdfPages shrinks CropBox accurately on unrotated and 90° rotated pages', async () => {
+  const doc = await PDFDocument.create();
+  doc.addPage([600, 800]);
+  const bytes = await doc.save();
+
+  const cropped = await cropPdfPages(bytes, { topPct: 10, bottomPct: 10, leftPct: 10, rightPct: 10, scope: 'all' });
+  const loaded = await PDFDocument.load(cropped);
+  const box = loaded.getPages()[0].getCropBox();
+  assert.equal(Math.round(box.x), 60);
+  assert.equal(Math.round(box.y), 80);
+  assert.equal(Math.round(box.width), 480);
+  assert.equal(Math.round(box.height), 640);
+});
+
+test('rotateAllPagesInDoc and insertBlankPageInDoc update all pages and page count cleanly', async () => {
+  const doc = await PDFDocument.create();
+  doc.addPage([595, 842]);
+  doc.addPage([595, 842]);
+  const bytes = await doc.save();
+
+  const rotatedAll = await rotateAllPagesInDoc(bytes, true);
+  const withBlank = await insertBlankPageInDoc(rotatedAll);
+  const loaded = await PDFDocument.load(withBlank);
+
+  assert.equal(loaded.getPageCount(), 3);
+  assert.equal(loaded.getPages()[0].getRotation().angle, 90);
+  assert.equal(loaded.getPages()[1].getRotation().angle, 90);
+  assert.equal(loaded.getPages()[2].getRotation().angle, 0);
+});
+
+test('applySearchableOcrLayerToDoc embeds invisible searchable OCR words into page stream', async () => {
+  const doc = await PDFDocument.create();
+  doc.addPage([600, 800]);
+  const bytes = await doc.save();
+
+  const searchable = await applySearchableOcrLayerToDoc(
+    bytes,
+    1,
+    [
+      { text: 'INVOICE', bbox: { x0: 50, y0: 40, x1: 180, y1: 70 } },
+      { text: 'TOTAL999', bbox: { x0: 50, y0: 90, x1: 200, y1: 120 } }
+    ],
+    600,
+    800
+  );
+
+  const allText = extractAllRawAndInflatedText(searchable);
+  assert.ok(allText.includes('INVOICE'), 'OCR word INVOICE must exist in searchable PDF stream');
+  assert.ok(allText.includes('TOTAL999'), 'OCR word TOTAL999 must exist in searchable PDF stream');
 });

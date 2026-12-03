@@ -602,3 +602,145 @@ export async function unlockPdfWithPassword(pdfBytes, password) {
   copiedPages.forEach((p) => cleanDoc.addPage(p));
   return await cleanDoc.save();
 }
+
+/**
+ * Crops one or all pages by visual percentage margins (topPct, bottomPct, leftPct, rightPct in 0..45)
+ * Properly accounts for page /Rotate and existing CropBox.
+ */
+export async function cropPdfPages(pdfBytes, options = {}) {
+  const {
+    topPct = 0,
+    bottomPct = 0,
+    leftPct = 0,
+    rightPct = 0,
+    scope = 'all', // 'all' | 'current'
+    pageIndex = 0
+  } = options;
+
+  const t = Math.max(0, Math.min(45, Number(topPct) || 0)) / 100;
+  const b = Math.max(0, Math.min(45, Number(bottomPct) || 0)) / 100;
+  const l = Math.max(0, Math.min(45, Number(leftPct) || 0)) / 100;
+  const r = Math.max(0, Math.min(45, Number(rightPct) || 0)) / 100;
+
+  if (t + b >= 0.9 || l + r >= 0.9) {
+    throw new Error('ক্রপ মার্জিন খুব বেশি হয়ে গেছে।');
+  }
+
+  const safeBytes = new Uint8Array(pdfBytes).slice(0);
+  const pdfDoc = await PDFDocument.load(safeBytes, { ignoreEncryption: true });
+  const pages = pdfDoc.getPages();
+  const indices = scope === 'current' ? [pageIndex] : pages.map((_, idx) => idx);
+
+  for (const idx of indices) {
+    if (idx < 0 || idx >= pages.length) continue;
+    const page = pages[idx];
+    const box = page.getCropBox() || { x: 0, y: 0, ...page.getSize() };
+    const rot = ((page.getRotation().angle % 360) + 360) % 360;
+
+    // Map visual (u0..u1, v0..v1) corners into unrotated PDF coords
+    const p1 = visualToPdfPoint(l, t, box, rot);
+    const p2 = visualToPdfPoint(1 - r, 1 - b, box, rot);
+    const newX = Math.min(p1.x, p2.x);
+    const newY = Math.min(p1.y, p2.y);
+    const newW = Math.max(20, Math.abs(p2.x - p1.x));
+    const newH = Math.max(20, Math.abs(p2.y - p1.y));
+
+    page.setCropBox(newX, newY, newW, newH);
+  }
+
+  return await pdfDoc.save();
+}
+
+/**
+ * Rotates all pages by 90 degrees CW or CCW
+ */
+export async function rotateAllPagesInDoc(pdfBytes, clockwise = true) {
+  const safeBytes = new Uint8Array(pdfBytes).slice(0);
+  const pdfDoc = await PDFDocument.load(safeBytes, { ignoreEncryption: true });
+  const delta = clockwise ? 90 : -90;
+  for (const page of pdfDoc.getPages()) {
+    const cur = page.getRotation().angle;
+    page.setRotation(degrees((cur + delta + 360) % 360));
+  }
+  return await pdfDoc.save();
+}
+
+/**
+ * Inserts a blank A4 (or matching size) page into the document
+ */
+export async function insertBlankPageInDoc(pdfBytes, afterIndex = null) {
+  const safeBytes = new Uint8Array(pdfBytes).slice(0);
+  const pdfDoc = await PDFDocument.load(safeBytes, { ignoreEncryption: true });
+  const pages = pdfDoc.getPages();
+  const refSize = pages.length > 0 ? pages[Math.min(pages.length - 1, Math.max(0, afterIndex ?? pages.length - 1))].getSize() : { width: 595.28, height: 841.89 };
+  const insertPos = afterIndex === null || afterIndex === undefined ? pages.length : Math.min(pages.length, Math.max(0, afterIndex + 1));
+  pdfDoc.insertPage(insertPos, [refSize.width, refSize.height]);
+  return await pdfDoc.save();
+}
+
+/**
+ * Embeds an invisible searchable OCR text layer onto a specific page.
+ * Supports Unicode/Bengali via @pdf-lib/fontkit when fontBytes are supplied, or StandardFonts.Helvetica for ASCII.
+ */
+export async function applySearchableOcrLayerToDoc(
+  pdfBytes,
+  pageNumber,
+  words = [],
+  ocrWidth = 600,
+  ocrHeight = 800,
+  fontBytes = null,
+  fontkitInstance = null
+) {
+  const safeBytes = new Uint8Array(pdfBytes).slice(0);
+  const pdfDoc = await PDFDocument.load(safeBytes, { ignoreEncryption: true });
+  const pages = pdfDoc.getPages();
+  const pageIdx = pageNumber - 1;
+  if (pageIdx < 0 || pageIdx >= pages.length) {
+    throw new Error('সঠিক পৃষ্ঠা নম্বর পাওয়া যায়নি।');
+  }
+
+  let font;
+  if (fontBytes && fontkitInstance) {
+    pdfDoc.registerFontkit(fontkitInstance);
+    font = await pdfDoc.embedFont(fontBytes, { subset: true });
+  } else {
+    font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  }
+
+  const page = pages[pageIdx];
+  const cropBox = page.getCropBox() || { x: 0, y: 0, ...page.getSize() };
+  const rot = ((page.getRotation().angle % 360) + 360) % 360;
+
+  for (const w of words) {
+    const rawText = String(w.text || '').trim();
+    if (!rawText || !w.bbox) continue;
+
+    // If using StandardFonts.Helvetica (no Unicode font), strip non-Latin chars so pdf-lib never crashes
+    const text = fontBytes && fontkitInstance ? rawText : rawText.replace(/[^\x20-\x7E]/g, '').trim();
+    if (!text) continue;
+
+    const bx = Number(w.bbox.x0 || 0);
+    const by = Number(w.bbox.y0 || 0);
+    const bw = Math.max(4, Number(w.bbox.x1 || 0) - bx);
+    const bh = Math.max(6, Number(w.bbox.y1 || 0) - by);
+
+    const spec = visualRectToPdfDrawSpec(bx, by, bw, bh, ocrWidth, ocrHeight, cropBox, rot);
+    const fontSize = Math.max(5, Math.min(72, spec.height * 0.85));
+
+    try {
+      page.drawText(text, {
+        x: spec.x,
+        y: spec.y,
+        size: fontSize,
+        font,
+        color: rgb(0, 0, 0),
+        rotate: spec.rotate,
+        opacity: 0
+      });
+    } catch {
+      // Skip unencodable glyph cleanly
+    }
+  }
+
+  return await pdfDoc.save();
+}

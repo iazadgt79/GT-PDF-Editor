@@ -347,7 +347,7 @@ export default function PdfCanvasViewer({
     }
 
     // Shapes or Whiteout
-    if (['rect', 'circle', 'line', 'whiteout'].includes(currentTool)) {
+    if (['rect', 'circle', 'line', 'whiteout', 'redact'].includes(currentTool)) {
       setIsDrawing(true);
       setCurrentShape({
         type: currentTool,
@@ -361,7 +361,7 @@ export default function PdfCanvasViewer({
         y1: y,
         x2: x,
         y2: y,
-        color: currentTool === 'whiteout' ? '#ffffff' : color,
+        color: currentTool === 'whiteout' ? '#ffffff' : currentTool === 'redact' ? '#000000' : color,
         strokeWidth,
         replacementText: '',
         viewWidth: pageSize.width,
@@ -382,7 +382,7 @@ export default function PdfCanvasViewer({
       return;
     }
 
-    if (['rect', 'circle', 'whiteout'].includes(currentShape.type)) {
+    if (['rect', 'circle', 'whiteout', 'redact'].includes(currentShape.type)) {
       const startX = currentShape.startX;
       const startY = currentShape.startY;
       setCurrentShape((prev) => ({
@@ -405,7 +405,7 @@ export default function PdfCanvasViewer({
       if (currentShape.points.length > 1) {
         onAddAnnotation({ id: 'draw_' + Date.now(), ...currentShape });
       }
-    } else if (['rect', 'circle', 'whiteout'].includes(currentShape.type)) {
+    } else if (['rect', 'circle', 'whiteout', 'redact'].includes(currentShape.type)) {
       if (currentShape.width > 5 && currentShape.height > 5) {
         const id = 'shape_' + Date.now();
         onAddAnnotation({ id, ...currentShape });
@@ -967,6 +967,51 @@ export default function PdfCanvasViewer({
               );
             }
 
+            // Permanent Redaction box (Draggable + Resizable) — destroyed underlying content on save
+            if (item.type === 'redact') {
+              return (
+                <div
+                  key={item.id}
+                  onMouseDown={(e) => startDragAnnot(e, item, sx, sy)}
+                  onClick={(e) => e.stopPropagation()}
+                  title="রিড্যাক্ট এলাকা — সেভ করার সময় নিচের লেখা স্থায়ীভাবে মুছে যাবে"
+                  className={`absolute bg-black cursor-move ${
+                    isSelected ? 'ring-2 ring-red-500 z-20' : 'z-10'
+                  }`}
+                  style={{
+                    left: `${scaledX}px`,
+                    top: `${scaledY}px`,
+                    width: `${scaledW}px`,
+                    height: `${scaledH}px`
+                  }}
+                >
+                  {isSelected && (
+                    <>
+                      <div className="absolute -top-5 left-0 bg-red-600 text-white text-[9px] px-1.5 py-0.5 rounded pointer-events-none whitespace-nowrap">
+                        স্থায়ী রিড্যাক্ট
+                      </div>
+                      <button
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteAnnotation(item.id);
+                        }}
+                        className="absolute -top-3 -right-3 bg-red-600 hover:bg-red-500 text-white p-1 rounded-full shadow"
+                        title="মুছে ফেলুন"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                      <div
+                        onMouseDown={(e) => startResizeAnnot(e, item, sx, sy)}
+                        className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 bg-red-600 border-2 border-white rounded-sm cursor-nwse-resize shadow"
+                        title="রিসাইজ করুন"
+                      />
+                    </>
+                  )}
+                </div>
+              );
+            }
+
             // Rectangles & Circles (Draggable + Resizable)
             if (item.type === 'rect' || item.type === 'circle') {
               return (
@@ -1088,6 +1133,18 @@ export default function PdfCanvasViewer({
                 height: `${currentShape.height}px`,
                 borderColor: currentShape.color,
                 borderWidth: `${currentShape.strokeWidth}px`
+              }}
+            />
+          )}
+
+          {isDrawing && currentShape && currentShape.type === 'redact' && (
+            <div
+              className="absolute bg-black/80 border-2 border-dashed border-red-500 pointer-events-none"
+              style={{
+                left: `${currentShape.x}px`,
+                top: `${currentShape.y}px`,
+                width: `${currentShape.width}px`,
+                height: `${currentShape.height}px`
               }}
             />
           )}

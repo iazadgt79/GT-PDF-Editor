@@ -21,7 +21,11 @@ import {
   protectPdfWithPassword,
   unlockPdfWithPassword,
   rebuildDocumentWithReplacedPages,
-  bakeAndSavePdfCore
+  bakeAndSavePdfCore,
+  cropPdfPages,
+  rotateAllPagesInDoc,
+  insertBlankPageInDoc,
+  applySearchableOcrLayerToDoc
 } from './pdfCore.js';
 
 export {
@@ -40,7 +44,11 @@ export {
   reorderMultiplePages,
   protectPdfWithPassword,
   unlockPdfWithPassword,
-  rebuildDocumentWithReplacedPages
+  rebuildDocumentWithReplacedPages,
+  cropPdfPages,
+  rotateAllPagesInDoc,
+  insertBlankPageInDoc,
+  applySearchableOcrLayerToDoc
 };
 
 // Configure PDF.js worker
@@ -410,63 +418,124 @@ export async function exportPagesAsImagesZip(pdfProxy, baseName = 'document', sc
   return { zipBytes, count: total };
 }
 
-export async function createPdfFromImages(imageDataUrls = []) {
+export async function createPdfFromImages(imageDataUrls = [], options = {}) {
   if (!imageDataUrls.length) throw new Error('কোনো ছবি নির্বাচন করা হয়নি।');
+  const {
+    pageSize = 'fit', // 'fit' | 'a4' | 'letter'
+    orientation = 'portrait', // 'portrait' | 'landscape'
+    margin = 0 // 0 | 20 | 40 (points)
+  } = options;
+
+  const sizePresets = {
+    a4: [595.28, 841.89],
+    letter: [612, 792]
+  };
+
   const pdfDoc = await PDFDocument.create();
   for (const dataUrl of imageDataUrls) {
     const image = await embedImageDataUrl(pdfDoc, dataUrl);
-    const { width, height } = image.scale(1);
-    const page = pdfDoc.addPage([width, height]);
-    page.drawImage(image, { x: 0, y: 0, width, height });
+    const { width: imgW, height: imgH } = image.scale(1);
+
+    if (pageSize === 'fit' || !sizePresets[pageSize]) {
+      const m = Math.max(0, Number(margin) || 0);
+      const page = pdfDoc.addPage([imgW + m * 2, imgH + m * 2]);
+      page.drawImage(image, { x: m, y: m, width: imgW, height: imgH });
+    } else {
+      let [pw, ph] = sizePresets[pageSize];
+      if (orientation === 'landscape') [pw, ph] = [ph, pw];
+      const m = Math.max(0, Number(margin) || 0);
+      const maxW = Math.max(20, pw - m * 2);
+      const maxH = Math.max(20, ph - m * 2);
+      const scale = Math.min(maxW / imgW, maxH / imgH);
+      const drawW = imgW * scale;
+      const drawH = imgH * scale;
+      const x = (pw - drawW) / 2;
+      const y = (ph - drawH) / 2;
+
+      const page = pdfDoc.addPage([pw, ph]);
+      page.drawImage(image, { x, y, width: drawW, height: drawH });
+    }
   }
   return await pdfDoc.save();
 }
 
 export async function addWatermarkToDoc(pdfBytes, options = {}) {
   const {
+    mode = 'text', // 'text' | 'image'
     text = 'CONFIDENTIAL',
+    imageDataUrl = null,
+    imageScale = 0.35,
     opacity = 0.25,
     color = '#64748b',
     fontSize = 44,
     angle = 45,
-    position = 'center'
+    position = 'center', // 'center' | 'top' | 'bottom' | 'tiled'
+    tiled = false
   } = typeof options === 'string' ? { text: options } : options;
 
   const safeBytes = new Uint8Array(pdfBytes).slice(0);
   const pdfDoc = await PDFDocument.load(safeBytes, { ignoreEncryption: true });
   const pages = pdfDoc.getPages();
+  const isTiled = Boolean(tiled || position === 'tiled');
+  const deg = Number(angle) || 0;
+  const rad = (deg * Math.PI) / 180;
+  const safeOpacity = Math.max(0.05, Math.min(1.0, Number(opacity) || 0.25));
+
+  // Pre-embed image watermark once if mode === 'image'
+  let embeddedLogo = null;
+  if (mode === 'image' && imageDataUrl) {
+    embeddedLogo = await embedImageDataUrl(pdfDoc, imageDataUrl);
+  }
 
   for (const page of pages) {
     const { width, height } = page.getSize();
-    const rendered = renderUnicodeTextToPng(
-      text,
-      Number(fontSize) || Math.max(28, Math.round(width / 15)),
-      color,
-      'bold'
-    );
-    if (rendered && rendered.dataUrl) {
-      const png = await pdfDoc.embedPng(rendered.dataUrl);
-      const w = rendered.pixelWidth;
-      const h = rendered.pixelHeight;
-      const deg = Number(angle) || 0;
-      const rad = (deg * Math.PI) / 180;
+    let imgToDraw = null;
+    let w = 0;
+    let h = 0;
 
+    if (mode === 'image' && embeddedLogo) {
+      imgToDraw = embeddedLogo;
+      const baseScale = Math.max(0.05, Math.min(1.2, Number(imageScale) || 0.35));
+      const targetW = width * baseScale * (isTiled ? 0.55 : 1);
+      const ratio = targetW / embeddedLogo.width;
+      w = targetW;
+      h = embeddedLogo.height * ratio;
+    } else {
+      const rendered = renderUnicodeTextToPng(
+        text,
+        Number(fontSize) || Math.max(28, Math.round(width / 15)),
+        color,
+        'bold'
+      );
+      if (rendered && rendered.dataUrl) {
+        imgToDraw = await pdfDoc.embedPng(rendered.dataUrl);
+        w = rendered.pixelWidth * (isTiled ? 0.65 : 1);
+        h = rendered.pixelHeight * (isTiled ? 0.65 : 1);
+      }
+    }
+
+    if (!imgToDraw) continue;
+
+    const drawCenteredAt = (cx, cy) => {
+      const x = cx - ((w / 2) * Math.cos(rad) - (h / 2) * Math.sin(rad));
+      const y = cy - ((w / 2) * Math.sin(rad) + (h / 2) * Math.cos(rad));
+      page.drawImage(imgToDraw, { x, y, width: w, height: h, rotate: degrees(deg), opacity: safeOpacity });
+    };
+
+    if (isTiled) {
+      const cols = 3;
+      const rows = 3;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          drawCenteredAt(((c + 0.5) / cols) * width, ((r + 0.5) / rows) * height);
+        }
+      }
+    } else {
       const cx = width / 2;
       let cy = height / 2;
       if (position === 'top') cy = height - h / 2 - 40;
       else if (position === 'bottom') cy = h / 2 + 40;
-
-      const x = cx - ((w / 2) * Math.cos(rad) - (h / 2) * Math.sin(rad));
-      const y = cy - ((w / 2) * Math.sin(rad) + (h / 2) * Math.cos(rad));
-
-      page.drawImage(png, {
-        x,
-        y,
-        width: w,
-        height: h,
-        rotate: degrees(deg),
-        opacity: Math.max(0.05, Math.min(1.0, Number(opacity) || 0.25))
-      });
+      drawCenteredAt(cx, cy);
     }
   }
 
@@ -596,10 +665,47 @@ export async function runOcrOnPage(pdfProxy, pageNumber, lang = 'eng+ben', onPro
 
   try {
     const { data } = await worker.recognize(canvas);
-    return data.text || '';
+    const words = Array.isArray(data.words)
+      ? data.words.map((w) => ({ text: w.text, bbox: w.bbox }))
+      : [];
+    return {
+      text: data.text || '',
+      words,
+      viewportWidth: viewport.width,
+      viewportHeight: viewport.height
+    };
   } finally {
     await worker.terminate();
   }
+}
+
+/**
+ * Browser helper: loads local NotoSansBengali font + fontkit and embeds an invisible searchable OCR layer
+ */
+export async function makePageSearchableWithOcr(pdfBytes, pageNumber, ocrResult) {
+  let fontBytes = null;
+  let fontkitInstance = null;
+  try {
+    const fontkitMod = await import('@pdf-lib/fontkit');
+    fontkitInstance = fontkitMod.default || fontkitMod;
+    const fontUrl = new URL('./fonts/NotoSansBengali-Regular.ttf', window.location.href).href;
+    const resp = await fetch(fontUrl);
+    if (resp.ok) {
+      fontBytes = new Uint8Array(await resp.arrayBuffer());
+    }
+  } catch (err) {
+    console.warn('Could not load local Bengali font for OCR layer, falling back to ASCII:', err);
+  }
+
+  return await applySearchableOcrLayerToDoc(
+    pdfBytes,
+    pageNumber,
+    ocrResult.words || [],
+    ocrResult.viewportWidth || 600,
+    ocrResult.viewportHeight || 800,
+    fontBytes,
+    fontkitInstance
+  );
 }
 
 export async function createZipArchive(files = []) {
