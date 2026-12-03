@@ -1,11 +1,17 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { X, Files, Plus, ArrowUp, ArrowDown, Trash2, Check } from 'lucide-react';
 import { mergeMultiplePdfDocuments } from '../utils/pdfEngine';
 
 export default function MultiMergeModal({ isOpen, onClose, initialFile, onMerged }) {
-  const [queue, setQueue] = useState(() => (initialFile ? [initialFile] : []));
+  const [queue, setQueue] = useState([]);
   const [isMerging, setIsMerging] = useState(false);
   const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setQueue(initialFile ? [initialFile] : []);
+    }
+  }, [isOpen, initialFile]);
 
   if (!isOpen) return null;
 

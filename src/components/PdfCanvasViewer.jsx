@@ -35,6 +35,7 @@ export default function PdfCanvasViewer({
   onJumpToPage
 }) {
   const canvasRef = useRef(null);
+  const renderTaskRef = useRef(null);
 
   const [pageSize, setPageSize] = useState({ width: 0, height: 0, originalWidth: 0, originalHeight: 0 });
   const [extractedTexts, setExtractedTexts] = useState([]);
@@ -51,10 +52,21 @@ export default function PdfCanvasViewer({
   useEffect(() => {
     let isCancelled = false;
 
+    if (renderTaskRef.current) {
+      try {
+        renderTaskRef.current.cancel();
+      } catch {
+        // ignore
+      }
+      renderTaskRef.current = null;
+    }
+
     async function loadPage() {
       if (!pdfProxy || !canvasRef.current) return;
       try {
-        const dimensions = await renderPage(pdfProxy, currentPage, canvasRef.current, zoom);
+        const dimensions = await renderPage(pdfProxy, currentPage, canvasRef.current, zoom, (task) => {
+          renderTaskRef.current = task;
+        });
         if (!isCancelled && dimensions) {
           setPageSize(dimensions);
           const texts = await extractPageTextItems(pdfProxy, currentPage, zoom);
@@ -63,13 +75,23 @@ export default function PdfCanvasViewer({
           }
         }
       } catch (err) {
-        console.error('Error rendering PDF page:', err);
+        if (err?.name !== 'RenderingCancelledException') {
+          console.error('Error rendering PDF page:', err);
+        }
       }
     }
 
     loadPage();
     return () => {
       isCancelled = true;
+      if (renderTaskRef.current) {
+        try {
+          renderTaskRef.current.cancel();
+        } catch {
+          // ignore
+        }
+        renderTaskRef.current = null;
+      }
     };
   }, [pdfProxy, currentPage, zoom]);
 

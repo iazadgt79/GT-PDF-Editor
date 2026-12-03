@@ -103,9 +103,9 @@ export default function DashboardHub({
       id: 'ocr',
       title: 'বাংলা + ইংরেজি OCR',
       category: 'edit',
-      badge: 'অফলাইন AI',
+      badge: 'Tesseract OCR',
       badgeColor: 'bg-amber-600',
-      description: 'স্ক্যান করা বা ছবির পিডিএফ থেকে সরাসরি টেক্সট বের করুন।',
+      description: 'স্ক্যান করা বা ছবির পিডিএফ থেকে টেক্সট বের করুন (প্রথমবার ভাষা-ডেটা নামে)।',
       icon: ScanText,
       color: 'from-yellow-600 to-amber-600',
       shadow: 'shadow-amber-500/20'
@@ -176,7 +176,7 @@ export default function DashboardHub({
         <div className="text-center space-y-2.5 pt-1">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-semibold">
             <Zap className="w-3.5 h-3.5" />
-            <span>১০০% অফলাইন • বাংলা ইউনিকোড • প্রো ডেস্কটপ এডিটর v2.0</span>
+            <span>GT PDF Editor v2.1 • লোকাল প্রসেসিং • বাংলা ইউনিকোড সাপোর্ট</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
             সব পিডিএফ টুল <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">এক জায়গায়</span>

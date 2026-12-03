@@ -88,11 +88,29 @@ export default function CompressModal({ isOpen, onClose, pdfBytes, fileName, onA
           </div>
         )}
 
+        <p className="text-[11px] text-slate-400 bg-slate-900/50 border border-slate-700/60 px-3 py-2 rounded-lg">
+          💡 নোট: কম্প্রেশন ছবি-সমৃদ্ধ পিডিএফে সবচেয়ে ভালো কাজ করে। এটি পৃষ্ঠাগুলোকে অপ্টিমাইজড ইমেজে রূপান্তর (rasterize) করে।
+        </p>
+
         {result && (
-          <div className="bg-emerald-950/40 border border-emerald-500/40 rounded-xl p-3.5 space-y-2">
-            <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
+          <div
+            className={`rounded-xl p-3.5 space-y-2 border ${
+              result.isLarger
+                ? 'bg-amber-950/40 border-amber-500/50'
+                : 'bg-emerald-950/40 border-emerald-500/40'
+            }`}
+          >
+            <div
+              className={`flex items-center gap-2 font-bold text-sm ${
+                result.isLarger ? 'text-amber-300' : 'text-emerald-400'
+              }`}
+            >
               <CheckCircle2 className="w-4 h-4" />
-              <span>কম্প্রেশন সম্পন্ন হয়েছে!</span>
+              <span>
+                {result.isLarger
+                  ? 'সতর্কতা: এই টেক্সট-ভিত্তিক ফাইলের সাইজ কমেনি, বরং বেড়েছে! মূল ফাইলটিই রাখুন।'
+                  : 'কম্প্রেশন সম্পন্ন হয়েছে!'}
+              </span>
             </div>
             <div className="grid grid-cols-3 gap-2 text-center text-xs">
               <div className="bg-slate-900/80 p-2 rounded-lg">
@@ -101,11 +119,15 @@ export default function CompressModal({ isOpen, onClose, pdfBytes, fileName, onA
               </div>
               <div className="bg-slate-900/80 p-2 rounded-lg">
                 <div className="text-slate-400">এখন</div>
-                <div className="font-bold text-emerald-400">{formatBytes(result.compressedSize)}</div>
+                <div className={`font-bold ${result.isLarger ? 'text-amber-300' : 'text-emerald-400'}`}>
+                  {formatBytes(result.compressedSize)}
+                </div>
               </div>
               <div className="bg-slate-900/80 p-2 rounded-lg">
-                <div className="text-slate-400">কমেছে</div>
-                <div className="font-bold text-amber-300">{savedPercent}%</div>
+                <div className="text-slate-400">পরিবর্তন</div>
+                <div className="font-bold text-amber-300">
+                  {result.isLarger ? 'কমেনি' : `-${savedPercent}%`}
+                </div>
               </div>
             </div>
           </div>

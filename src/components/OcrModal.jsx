@@ -49,6 +49,10 @@ export default function OcrModal({ isOpen, onClose, pdfProxy, currentPage, onIns
           </button>
         </div>
 
+        <p className="text-[11px] text-slate-400 bg-slate-900/60 border border-slate-700/60 px-3 py-2 rounded-lg">
+          💡 নোট: প্রথমবার কোনো ভাষায় OCR চালালে ভাষা-ডেটা একবার ডাউনলোড হয়ে লোকালি ক্যাশ হবে; এরপর থেকে অফলাইনেই চলবে।
+        </p>
+
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <label className="text-xs text-slate-300 font-semibold">ভাষা নির্বাচন:</label>

@@ -9,8 +9,9 @@ import {
   mergePdfDocuments,
   bakeAndSavePdf,
   extractPagesFromDoc,
+  splitAllPagesFromDoc,
   deleteMultiplePages,
-  exportPagesAsImages,
+  exportPagesAsImagesZip,
   createPdfFromImages,
   addWatermarkToDoc,
   addPageNumbersToDoc,
@@ -32,6 +33,7 @@ import MultiMergeModal from './components/MultiMergeModal';
 import SecurityModal from './components/SecurityModal';
 import OcrModal from './components/OcrModal';
 import StampModal from './components/StampModal';
+import PasswordPromptModal from './components/PasswordPromptModal';
 import {
   FileUp,
   Sparkles,
@@ -49,12 +51,16 @@ import {
   Plus,
   FileText
 } from 'lucide-react';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, StandardFonts, rgb } from '@cantoo/pdf-lib';
 
-const RECENT_FILES_KEY = 'pdf_pro_recent_files_v1';
+const RECENT_FILES_KEY = 'gt_pdf_editor_recent_files_v1';
+
+function buildPrefixedName(prefix, name) {
+  const clean = (name || 'document.pdf').replace(/^(edited_|compressed_|protected_|unlocked_)+/i, '');
+  return `${prefix}_${clean}`;
+}
 
 export default function App() {
-  // Navigation: 'dashboard' | 'editor' | 'organizer'
   const [activeView, setActiveView] = useState('dashboard');
 
   // Multi-tab documents state
@@ -97,6 +103,9 @@ export default function App() {
   const [savedFileBanner, setSavedFileBanner] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
 
+  // Password prompt state for encrypted PDFs
+  const [passwordRequest, setPasswordRequest] = useState(null); // { bytes, name, targetView, options, errorMsg }
+
   // Modals & Pending placements
   const [isSignatureModalOpen, setIsSignatureModalOpen] = useState(false);
   const [pendingSignature, setPendingSignature] = useState(null);
@@ -113,6 +122,9 @@ export default function App() {
   const [isStampModalOpen, setIsStampModalOpen] = useState(false);
   const [showFormsModal, setShowFormsModal] = useState(false);
 
+  // Baked bytes snapshot passed to Compress / MultiMerge / Security modals so edits are never lost
+  const [modalBakedBytes, setModalBakedBytes] = useState(null);
+
   // Search state (Ctrl+F)
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -125,6 +137,7 @@ export default function App() {
   const imageToPdfInputRef = useRef(null);
   const insertImageInputRef = useRef(null);
   const containerRef = useRef(null);
+  const thumbGenTokenRef = useRef({});
 
   // Helper to update the active tab
   const updateActiveTab = useCallback(
@@ -140,7 +153,7 @@ export default function App() {
   );
 
   // Record a file in Recent Files
-  const recordRecentFile = (name, filePath) => {
+  const recordRecentFile = useCallback((name, filePath) => {
     if (!filePath) return;
     setRecentFiles((prev) => {
       const next = [
@@ -154,7 +167,7 @@ export default function App() {
       }
       return next;
     });
-  };
+  }, []);
 
   // Fit Entire Page into Viewport
   const handleFitPage = useCallback(
@@ -194,87 +207,129 @@ export default function App() {
     }
   }, [pdfProxy, currentPage, updateActiveTab]);
 
-  // Load PDF into a NEW tab or replace the current tab
-  const loadPdfData = async (
-    bytes,
-    name = 'document.pdf',
-    targetView = null,
-    { replaceActive = false, filePath = null } = {}
-  ) => {
-    try {
-      const raw = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-      const pristineBytes = new Uint8Array(raw).slice(0);
-      const renderBytes = new Uint8Array(raw).slice(0);
+  // Load PDF into a NEW tab or replace the current tab (supports password-protected PDFs + destroys old proxy)
+  const loadPdfData = useCallback(
+    async (
+      bytes,
+      name = 'document.pdf',
+      targetView = null,
+      { replaceActive = false, filePath = null, password = undefined } = {}
+    ) => {
+      try {
+        const raw = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+        const pristineBytes = new Uint8Array(raw).slice(0);
+        const renderBytes = new Uint8Array(raw).slice(0);
 
-      const proxy = await loadPdfForRendering(renderBytes);
-      const detectedFields = await extractFormFields(pristineBytes.slice(0));
-      const initialValues = {};
-      detectedFields.forEach((f) => {
-        initialValues[f.name] = f.value;
-      });
+        const proxy = await loadPdfForRendering(renderBytes, password);
+        const detectedFields = await extractFormFields(pristineBytes.slice(0), password);
+        const initialValues = {};
+        detectedFields.forEach((f) => {
+          initialValues[f.name] = f.value;
+        });
 
-      const tabId = replaceActive && activeTabId ? activeTabId : `tab_${Date.now()}`;
-      const newTab = {
-        id: tabId,
-        fileName: name,
-        filePath: filePath || (replaceActive ? activeTab?.filePath : null),
-        pdfBytes: pristineBytes,
-        pdfProxy: proxy,
-        pageCount: proxy.numPages,
-        currentPage: 1,
-        zoom: 0.9,
-        thumbnails: {},
-        annotations: {},
-        undoStack: [],
-        redoStack: [],
-        formFields: detectedFields,
-        formValues: initialValues,
-        hasUnsavedChanges: replaceActive ? true : false
-      };
+        const tabId = replaceActive && activeTabId ? activeTabId : `tab_${Date.now()}`;
 
-      setTabs((prev) => {
-        if (replaceActive && activeTabId) {
-          return prev.map((t) => (t.id === activeTabId ? newTab : t));
+        // Destroy replaced proxy cleanly to prevent memory leak
+        if (replaceActive && activeTab?.pdfProxy && typeof activeTab.pdfProxy.destroy === 'function') {
+          activeTab.pdfProxy.destroy().catch(() => {});
         }
-        return [...prev, newTab];
-      });
-      setActiveTabId(tabId);
-      setEditingItem(null);
-      setSavedFileBanner(null);
-      setSearchResults(null);
 
-      if (filePath) recordRecentFile(name, filePath);
+        const newTab = {
+          id: tabId,
+          fileName: name,
+          filePath: filePath || (replaceActive ? activeTab?.filePath : null),
+          pdfBytes: pristineBytes,
+          pdfProxy: proxy,
+          pageCount: proxy.numPages,
+          currentPage: 1,
+          zoom: 0.9,
+          thumbnails: {},
+          annotations: {},
+          undoStack: [],
+          redoStack: [],
+          formFields: detectedFields,
+          formValues: initialValues,
+          hasUnsavedChanges: replaceActive ? true : false
+        };
 
-      if (targetView) {
-        setActiveView(targetView);
-      } else if (activeView === 'dashboard') {
-        setActiveView('editor');
-      }
+        setTabs((prev) => {
+          if (replaceActive && activeTabId) {
+            return prev.map((t) => (t.id === activeTabId ? newTab : t));
+          }
+          return [...prev, newTab];
+        });
+        setActiveTabId(tabId);
+        setEditingItem(null);
+        setSavedFileBanner(null);
+        setSearchResults(null);
+        setPasswordRequest(null);
 
-      setTimeout(() => handleFitPage(proxy, 1, tabId), 80);
+        if (filePath) recordRecentFile(name, filePath);
 
-      // Generate thumbnails in background
-      const thumbMap = {};
-      for (let p = 1; p <= proxy.numPages; p++) {
-        try {
-          thumbMap[p] = await renderThumbnail(proxy, p);
-        } catch (e) {
-          console.warn('Thumbnail render err:', e);
+        if (targetView) {
+          setActiveView(targetView);
+        } else {
+          setActiveView((prev) => (prev === 'dashboard' ? 'editor' : prev));
         }
+
+        setTimeout(() => handleFitPage(proxy, 1, tabId), 80);
+
+        // Cancellable background thumbnail generation
+        const genToken = Date.now() + Math.random();
+        thumbGenTokenRef.current[tabId] = genToken;
+
+        (async () => {
+          const thumbMap = {};
+          for (let p = 1; p <= proxy.numPages; p++) {
+            if (thumbGenTokenRef.current[tabId] !== genToken) return;
+            try {
+              thumbMap[p] = await renderThumbnail(proxy, p);
+              if (p % 4 === 0 || p === proxy.numPages) {
+                if (thumbGenTokenRef.current[tabId] !== genToken) return;
+                const snapshot = { ...thumbMap };
+                setTabs((prev) =>
+                  prev.map((t) => (t.id === tabId ? { ...t, thumbnails: snapshot } : t))
+                );
+              }
+            } catch (e) {
+              console.warn('Thumbnail render err:', e);
+            }
+          }
+        })();
+
+        return true;
+      } catch (err) {
+        if (err && (err.name === 'PasswordException' || String(err.message || '').toLowerCase().includes('password'))) {
+          setPasswordRequest({
+            bytes,
+            name,
+            targetView,
+            options: { replaceActive, filePath },
+            errorMsg: password ? 'ভুল পাসওয়ার্ড! আবার চেষ্টা করুন।' : ''
+          });
+          return false;
+        }
+        console.error('Failed to load PDF:', err);
+        setSavedFileBanner({ path: name, msg: 'পিডিএফ লোড করতে সমস্যা: ' + err.message });
+        return false;
       }
-      setTabs((prev) =>
-        prev.map((t) => (t.id === tabId ? { ...t, thumbnails: thumbMap } : t))
-      );
+    },
+    [activeTabId, activeTab, handleFitPage, recordRecentFile]
+  );
 
-      return true;
-    } catch (err) {
-      console.error('Failed to load PDF:', err);
-      alert('পিডিএফ ফাইলটি লোড করতে সমস্যা হয়েছে: ' + err.message);
-      return false;
-    }
-  };
+  // Listen for PDFs opened via Windows file association / double-click
+  useEffect(() => {
+    if (!window.electronAPI?.onOpenExternalPdf) return;
+    const unsubscribe = window.electronAPI.onOpenExternalPdf(async (filePath) => {
+      const res = await window.electronAPI.openPdfByPath(filePath);
+      if (res && !res.error && res.buffer) {
+        await loadPdfData(new Uint8Array(res.buffer), res.fileName, 'editor', { filePath: res.filePath });
+      }
+    });
+    return unsubscribe;
+  }, [loadPdfData]);
 
-  // Close a tab with unsaved changes guard
+  // Close a tab with unsaved changes guard and proxy.destroy()
   const handleCloseTab = (e, tabId) => {
     e.stopPropagation();
     const target = tabs.find((t) => t.id === tabId);
@@ -282,6 +337,10 @@ export default function App() {
       if (!window.confirm(`"${target.fileName}" ফাইলে আনসেভড পরিবর্তন রয়েছে। তবুও কি ট্যাবটি বন্ধ করতে চান?`)) {
         return;
       }
+    }
+    delete thumbGenTokenRef.current[tabId];
+    if (target?.pdfProxy && typeof target.pdfProxy.destroy === 'function') {
+      target.pdfProxy.destroy().catch(() => {});
     }
     const remaining = tabs.filter((t) => t.id !== tabId);
     setTabs(remaining);
@@ -295,7 +354,7 @@ export default function App() {
     }
   };
 
-  // Warn before closing window if unsaved edits exist
+  // Warn before closing window if unsaved edits exist (paired with main.cjs will-prevent-unload)
   useEffect(() => {
     const handleBeforeUnload = (e) => {
       if (tabs.some((t) => t.hasUnsavedChanges)) {
@@ -314,10 +373,10 @@ export default function App() {
     const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
     const fontRegular = await doc.embedFont(StandardFonts.Helvetica);
 
-    page.drawText('PDF Pro Desktop v2.0 Demo', {
+    page.drawText('GT PDF Editor v2.1 Demo', {
       x: 60, y: 720, size: 22, font: fontBold, color: rgb(0.1, 0.35, 0.85)
     });
-    page.drawText('Click directly on any text below to edit or change it:', {
+    page.drawText('Click directly on any text below to add an overlay edit:', {
       x: 60, y: 670, size: 14, font: fontRegular, color: rgb(0.2, 0.2, 0.2)
     });
     page.drawText('Sample invoice line: Total Due $500 (Drag & Resize supported!)', {
@@ -336,30 +395,33 @@ export default function App() {
     });
 
     const bytes = await doc.save();
-    await loadPdfData(bytes, 'sample_v2.pdf', 'editor');
+    await loadPdfData(bytes, 'sample_gt.pdf', 'editor');
   };
 
   // Open PDF handler
-  const handleOpenPdf = async (targetView = null) => {
-    if (window.electronAPI) {
-      const file = await window.electronAPI.openPdfDialog();
-      if (file) {
-        return await loadPdfData(new Uint8Array(file.buffer), file.fileName, targetView, {
-          filePath: file.filePath
-        });
+  const handleOpenPdf = useCallback(
+    async (targetView = null) => {
+      if (window.electronAPI) {
+        const file = await window.electronAPI.openPdfDialog();
+        if (file) {
+          return await loadPdfData(new Uint8Array(file.buffer), file.fileName, targetView, {
+            filePath: file.filePath
+          });
+        }
+        return false;
+      } else {
+        fileInputRef.current?.click();
+        return false;
       }
-      return false;
-    } else {
-      fileInputRef.current?.click();
-      return false;
-    }
-  };
+    },
+    [loadPdfData]
+  );
 
   const handleOpenRecentFile = async (rf) => {
     if (!window.electronAPI?.openPdfByPath) return;
     const res = await window.electronAPI.openPdfByPath(rf.filePath);
     if (res.error) {
-      alert(res.error);
+      setSavedFileBanner({ path: rf.fileName, msg: res.error });
       return;
     }
     await loadPdfData(new Uint8Array(res.buffer), res.fileName, 'editor', { filePath: res.filePath });
@@ -444,14 +506,30 @@ export default function App() {
     return currentAnnots;
   }, [annotations, editingItem, currentPage, fontSize, color, updateActiveTab]);
 
-  // AUTO-BAKE helper: prevents losing unsaved annotations before page operations (rotate/delete/watermark/etc.)
-  const getBakedCurrentBytes = async () => {
+  // AUTO-BAKE helper: prevents losing unsaved annotations before page ops, print, compress, merge, or security!
+  const getBakedCurrentBytes = useCallback(async () => {
     if (!pdfBytes) return null;
     const currentAnnots = getCommittedAnnotations();
     const hasAnnots = Object.values(currentAnnots).some((arr) => arr && arr.length > 0);
     const hasFormsModified = Object.keys(formValues || {}).length > 0;
     if (!hasAnnots && !hasFormsModified) return pdfBytes;
     return await bakeAndSavePdf(pdfBytes, currentAnnots, formValues);
+  }, [pdfBytes, getCommittedAnnotations, formValues]);
+
+  // Prepare baked bytes before opening Compress / MultiMerge / Security modals
+  const openModalWithBakedBytes = async (openSetter) => {
+    if (pdfBytes) {
+      setIsSaving(true);
+      try {
+        const baked = await getBakedCurrentBytes();
+        setModalBakedBytes(baked);
+      } finally {
+        setIsSaving(false);
+      }
+    } else {
+      setModalBakedBytes(null);
+    }
+    openSetter(true);
   };
 
   // Annotations CRUD with full Undo/Redo snapshot history
@@ -517,21 +595,22 @@ export default function App() {
     }));
   }, [redoStack, updateActiveTab]);
 
-  // Save helpers
+  // Save helpers — transfers Uint8Array directly over IPC (zero Array.from overhead!)
   const saveBytesToDisk = async (bytes, defaultName, successMsg, useQuickSave = true) => {
+    const uint8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     if (window.electronAPI) {
       const res = useQuickSave
-        ? await window.electronAPI.quickSavePdf({ buffer: Array.from(bytes), defaultName })
-        : await window.electronAPI.savePdfDialog({ buffer: Array.from(bytes), defaultName });
+        ? await window.electronAPI.quickSavePdf({ buffer: uint8, defaultName })
+        : await window.electronAPI.savePdfDialog({ buffer: uint8, defaultName });
       if (res.canceled) return false;
       if (res.success) {
         setSavedFileBanner({ path: res.filePath, msg: successMsg });
         return true;
       }
-      alert('সেভ ব্যর্থ হয়েছে: ' + (res.error || 'অজানা ত্রুটি'));
+      setSavedFileBanner({ path: defaultName, msg: 'সেভ ব্যর্থ: ' + (res.error || 'অজানা ত্রুটি') });
       return false;
     } else {
-      const blob = new Blob([bytes], { type: 'application/pdf' });
+      const blob = new Blob([uint8], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -544,46 +623,44 @@ export default function App() {
   };
 
   const handleQuickSavePdf = useCallback(async () => {
-    if (!pdfBytes) return alert('প্রথমে একটি পিডিএফ ফাইল ওপেন করুন।');
+    if (!pdfBytes) return;
     setIsSaving(true);
     try {
-      const currentAnnots = getCommittedAnnotations();
-      const finalBytes = await bakeAndSavePdf(pdfBytes, currentAnnots, formValues);
+      const finalBytes = await getBakedCurrentBytes();
       const ok = await saveBytesToDisk(
         finalBytes,
-        `edited_${fileName || 'document.pdf'}`,
+        buildPrefixedName('edited', fileName),
         'কুইক সেভ সম্পন্ন হয়েছে (ডাউনলোড ফোল্ডারে সংরক্ষিত)!',
         true
       );
       if (ok) updateActiveTab({ hasUnsavedChanges: false });
     } catch (err) {
-      alert('পিডিএফ সংরক্ষণ করতে সমস্যা হয়েছে: ' + err.message);
+      setSavedFileBanner({ path: fileName, msg: 'সংরক্ষণ ত্রুটি: ' + err.message });
     } finally {
       setIsSaving(false);
     }
-  }, [pdfBytes, fileName, formValues, getCommittedAnnotations, updateActiveTab]);
+  }, [pdfBytes, fileName, getBakedCurrentBytes, updateActiveTab]);
 
   const handleSavePdf = async () => {
-    if (!pdfBytes) return alert('প্রথমে একটি পিডিএফ ফাইল ওপেন করুন।');
+    if (!pdfBytes) return;
     setIsSaving(true);
     try {
-      const currentAnnots = getCommittedAnnotations();
-      const finalBytes = await bakeAndSavePdf(pdfBytes, currentAnnots, formValues);
+      const finalBytes = await getBakedCurrentBytes();
       const ok = await saveBytesToDisk(
         finalBytes,
-        `edited_${fileName || 'document.pdf'}`,
+        buildPrefixedName('edited', fileName),
         'পিডিএফ সফলভাবে সংরক্ষিত হয়েছে!',
         false
       );
       if (ok) updateActiveTab({ hasUnsavedChanges: false });
     } catch (err) {
-      alert('পিডিএফ সংরক্ষণ করতে সমস্যা হয়েছে: ' + err.message);
+      setSavedFileBanner({ path: fileName, msg: 'সংরক্ষণ ত্রুটি: ' + err.message });
     } finally {
       setIsSaving(false);
     }
   };
 
-  // Print PDF (Ctrl+P)
+  // Print PDF (Ctrl+P) — properly uses fresh getBakedCurrentBytes!
   const handlePrintPdf = useCallback(async () => {
     if (!pdfBytes) return;
     setIsSaving(true);
@@ -599,18 +676,18 @@ export default function App() {
         iframe.contentWindow?.focus();
         iframe.contentWindow?.print();
         setTimeout(() => {
-          document.body.removeChild(iframe);
+          if (iframe.parentNode) document.body.removeChild(iframe);
           URL.revokeObjectURL(url);
         }, 60000);
       };
     } catch (err) {
-      alert('প্রিন্ট করতে সমস্যা হয়েছে: ' + err.message);
+      setSavedFileBanner({ path: fileName, msg: 'প্রিন্ট ত্রুটি: ' + err.message });
     } finally {
       setIsSaving(false);
     }
-  }, [pdfBytes]);
+  }, [pdfBytes, fileName, getBakedCurrentBytes]);
 
-  // Global Keyboard Shortcuts (Ctrl+Z, Ctrl+Y, Ctrl+S, Ctrl+O, Ctrl+F, Ctrl+P)
+  // Global Keyboard Shortcuts
   useEffect(() => {
     const onKeyDown = (e) => {
       if (!(e.ctrlKey || e.metaKey)) return;
@@ -638,7 +715,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editingItem, pdfBytes, handleUndo, handleRedo, handleQuickSavePdf, handlePrintPdf]);
+  }, [editingItem, pdfBytes, handleUndo, handleRedo, handleQuickSavePdf, handleOpenPdf, handlePrintPdf]);
 
   // Search handler
   const handleRunSearch = async () => {
@@ -702,7 +779,7 @@ export default function App() {
       await loadPdfData(newBytes, fileName, 'organizer', { replaceActive: true });
       setSavedFileBanner({ path: fileName, msg: `${indicesToDelete.length}টি পৃষ্ঠা সফলভাবে মুছে ফেলা হয়েছে!` });
     } catch (err) {
-      alert('পৃষ্ঠা মুছে ফেলতে সমস্যা হয়েছে: ' + err.message);
+      setSavedFileBanner({ path: fileName, msg: 'ত্রুটি: ' + err.message });
     } finally {
       setIsSaving(false);
     }
@@ -721,36 +798,36 @@ export default function App() {
         true
       );
     } catch (err) {
-      alert('পৃষ্ঠা এক্সট্র্যাক্ট করতে সমস্যা হয়েছে: ' + err.message);
+      setSavedFileBanner({ path: fileName, msg: 'এক্সট্র্যাক্ট ত্রুটি: ' + err.message });
     } finally {
       setIsSaving(false);
     }
   };
 
-  // Split All Pages -> Clean ZIP Export
+  // O(N) Split All Pages -> Clean ZIP Export with Uint8Array IPC
   const handleSplitAllPages = async () => {
     if (!pdfBytes || pageCount <= 0) return;
     setIsSaving(true);
     try {
       const baseBytes = await getBakedCurrentBytes();
-      const files = [];
+      const singlePageDocs = await splitAllPagesFromDoc(baseBytes);
       const baseName = (fileName || 'document').replace(/\.pdf$/i, '');
-      for (let i = 0; i < pageCount; i++) {
-        const singleBytes = await extractPagesFromDoc(baseBytes, [i]);
-        files.push({ name: `${baseName}_page_${i + 1}.pdf`, data: singleBytes });
-      }
+      const files = singlePageDocs.map((data, idx) => ({
+        name: `${baseName}_page_${idx + 1}.pdf`,
+        data
+      }));
       const zipBytes = await createZipArchive(files);
       const zipName = `${baseName}_split_pages.zip`;
 
       if (window.electronAPI?.saveBinaryDialog) {
         const res = await window.electronAPI.saveBinaryDialog({
-          buffer: Array.from(zipBytes),
+          buffer: zipBytes,
           defaultName: zipName,
           filterName: 'ZIP Archive',
           extensions: ['zip']
         });
         if (res.success) {
-          setSavedFileBanner({ path: res.filePath, msg: `${pageCount}টি পৃষ্ঠা ZIP ফাইলে সংরক্ষিত হয়েছে!` });
+          setSavedFileBanner({ path: res.filePath, msg: `${singlePageDocs.length}টি পৃষ্ঠা ZIP ফাইলে সংরক্ষিত হয়েছে!` });
         }
       } else {
         const blob = new Blob([zipBytes], { type: 'application/zip' });
@@ -762,33 +839,30 @@ export default function App() {
         URL.revokeObjectURL(url);
       }
     } catch (err) {
-      alert('স্প্লিট করতে সমস্যা হয়েছে: ' + err.message);
+      setSavedFileBanner({ path: fileName, msg: 'স্প্লিট ত্রুটি: ' + err.message });
     } finally {
       setIsSaving(false);
     }
   };
 
-  // PDF to Images -> Clean ZIP Export
+  // Memory-efficient PDF to Images ZIP Export
   const handleExportPdfToImages = async () => {
-    if (!pdfProxy) return alert('প্রথমে একটি পিডিএফ ফাইল ওপেন করুন।');
+    if (!pdfProxy) return;
     setIsSaving(true);
     try {
-      const images = await exportPagesAsImages(pdfProxy, null, 1.8);
       const baseName = (fileName || 'document').replace(/\.pdf$/i, '');
-      const zipBytes = await createZipArchive(
-        images.map((img) => ({ name: `${baseName}_page_${img.pageNum}.png`, data: img.dataUrl }))
-      );
+      const { zipBytes, count } = await exportPagesAsImagesZip(pdfProxy, baseName, 1.8);
       const zipName = `${baseName}_images.zip`;
 
       if (window.electronAPI?.saveBinaryDialog) {
         const res = await window.electronAPI.saveBinaryDialog({
-          buffer: Array.from(zipBytes),
+          buffer: zipBytes,
           defaultName: zipName,
           filterName: 'ZIP Archive',
           extensions: ['zip']
         });
         if (res.success) {
-          setSavedFileBanner({ path: res.filePath, msg: `${images.length}টি PNG ছবি ZIP ফাইলে সংরক্ষিত হয়েছে!` });
+          setSavedFileBanner({ path: res.filePath, msg: `${count}টি PNG ছবি ZIP ফাইলে সংরক্ষিত হয়েছে!` });
         }
       } else {
         const blob = new Blob([zipBytes], { type: 'application/zip' });
@@ -800,7 +874,7 @@ export default function App() {
         URL.revokeObjectURL(url);
       }
     } catch (err) {
-      alert('ছবি এক্সপোর্ট করতে সমস্যা হয়েছে: ' + err.message);
+      setSavedFileBanner({ path: fileName, msg: 'ছবি এক্সপোর্ট ত্রুটি: ' + err.message });
     } finally {
       setIsSaving(false);
     }
@@ -830,7 +904,7 @@ export default function App() {
         msg: `${files.length}টি ছবি দিয়ে নতুন পিডিএফ তৈরি সম্পন্ন হয়েছে!`
       });
     } catch (err) {
-      alert('ছবি থেকে পিডিএফ তৈরি করতে সমস্যা হয়েছে: ' + err.message);
+      setSavedFileBanner({ path: 'images', msg: 'ছবি থেকে পিডিএফ ত্রুটি: ' + err.message });
     } finally {
       setIsSaving(false);
       e.target.value = '';
@@ -860,7 +934,7 @@ export default function App() {
       await loadPdfData(newBytes, fileName, activeView === 'dashboard' ? 'editor' : activeView, { replaceActive: true });
       setSavedFileBanner({ path: fileName, msg: 'সফলভাবে ওয়াটারমার্ক যুক্ত করা হয়েছে!' });
     } catch (err) {
-      alert('ওয়াটারমার্ক যুক্ত করতে সমস্যা হয়েছে: ' + err.message);
+      setSavedFileBanner({ path: fileName, msg: 'ওয়াটারমার্ক ত্রুটি: ' + err.message });
     } finally {
       setIsSaving(false);
     }
@@ -876,13 +950,12 @@ export default function App() {
       await loadPdfData(newBytes, fileName, activeView === 'dashboard' ? 'editor' : activeView, { replaceActive: true });
       setSavedFileBanner({ path: fileName, msg: 'সব পৃষ্ঠায় পেজ নম্বর যুক্ত করা হয়েছে!' });
     } catch (err) {
-      alert('পৃষ্ঠা নম্বর যুক্ত করতে সমস্যা হয়েছে: ' + err.message);
+      setSavedFileBanner({ path: fileName, msg: 'পৃষ্ঠা নম্বর ত্রুটি: ' + err.message });
     } finally {
       setIsSaving(false);
     }
   };
 
-  // Merge single extra PDF from Sidebar
   const handleMergeFileSelected = async (e) => {
     const file = e.target.files?.[0];
     if (file && pdfBytes) {
@@ -900,7 +973,6 @@ export default function App() {
     e.target.value = '';
   };
 
-  // Dynamic font size change
   const handleChangeFontSize = (newSize) => {
     const safeSize = Math.max(8, Math.min(96, Number(newSize) || 16));
     setFontSize(safeSize);
@@ -927,13 +999,13 @@ export default function App() {
         if (await ensurePdf()) setIsSplitModalOpen(true);
         break;
       case 'merge':
-        setIsMultiMergeModalOpen(true);
+        await openModalWithBakedBytes(setIsMultiMergeModalOpen);
         break;
       case 'compress':
-        if (await ensurePdf()) setIsCompressModalOpen(true);
+        if (await ensurePdf()) await openModalWithBakedBytes(setIsCompressModalOpen);
         break;
       case 'security':
-        if (await ensurePdf()) setIsSecurityModalOpen(true);
+        if (await ensurePdf()) await openModalWithBakedBytes(setIsSecurityModalOpen);
         break;
       case 'ocr':
         if (await ensurePdf('editor')) {
@@ -991,7 +1063,7 @@ export default function App() {
               <Zap className="w-4 h-4 fill-white" />
             </div>
             <span className="font-bold text-slate-100 text-sm tracking-wide">
-              PDF Pro <span className="text-blue-400 font-semibold">v2.0</span>
+              GT PDF <span className="text-blue-400 font-semibold">Editor</span>
             </span>
           </div>
 
@@ -1033,7 +1105,7 @@ export default function App() {
           {pdfBytes ? (
             <>
               <button
-                onClick={() => setIsCompressModalOpen(true)}
+                onClick={() => openModalWithBakedBytes(setIsCompressModalOpen)}
                 className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-semibold"
               >
                 <span>কম্প্রেস</span>
@@ -1243,7 +1315,7 @@ export default function App() {
               <span>•</span>
               {currentTool === 'editText' ? (
                 <span className="text-amber-300 flex items-center gap-1 font-medium">
-                  <Edit3 className="w-3 h-3" /> লেখার উপর ক্লিক করে এডিট করুন • বসানো আইটেম টেনে সরানো ও রিসাইজ করা যাবে।
+                  <Edit3 className="w-3 h-3" /> ওভারলে এডিট: লেখার উপর ক্লিক করে নতুন লেখা বসান (সিকিউরিটি রিড্যাকশনের জন্য নয়)।
                 </span>
               ) : (
                 <span>শর্টকাট: Ctrl+S সেভ • Ctrl+F খুঁজুন • Ctrl+Z/Y আনডু/রিডু • Ctrl+P প্রিন্ট</span>
@@ -1262,7 +1334,7 @@ export default function App() {
               onRotatePage={handleRotatePage}
               onDeletePage={handleDeletePage}
               onMovePage={handleMovePage}
-              onMergeClick={() => setIsMultiMergeModalOpen(true)}
+              onMergeClick={() => openModalWithBakedBytes(setIsMultiMergeModalOpen)}
               thumbnails={thumbnails}
             />
 
@@ -1305,7 +1377,7 @@ export default function App() {
             <div className="w-16 h-16 rounded-2xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400 mb-5">
               <FileUp className="w-8 h-8" />
             </div>
-            <h2 className="text-xl font-bold text-white mb-2">পিডিএফ ফাইল এডিট শুরু করুন</h2>
+            <h2 className="text-xl font-bold text-white mb-2">GT PDF Editor</h2>
             <p className="text-sm text-slate-400 mb-6">যেকোনো পিডিএফ ফাইল ড্র্যাগ করে ছেড়ে দিন অথবা নিচের বাটন চাপুন।</p>
             <div className="flex flex-col gap-3 w-full">
               <button
@@ -1326,6 +1398,22 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Password Prompt for Encrypted PDFs */}
+      <PasswordPromptModal
+        isOpen={Boolean(passwordRequest)}
+        fileName={passwordRequest?.name}
+        errorMsg={passwordRequest?.errorMsg}
+        onCancel={() => setPasswordRequest(null)}
+        onSubmit={async (pwd) => {
+          const req = passwordRequest;
+          if (!req) return;
+          await loadPdfData(req.bytes, req.name, req.targetView, {
+            ...req.options,
+            password: pwd
+          });
+        }}
+      />
 
       {/* ALL PRO MODALS */}
       <SignatureModal
@@ -1363,21 +1451,21 @@ export default function App() {
       <CompressModal
         isOpen={isCompressModalOpen}
         onClose={() => setIsCompressModalOpen(false)}
-        pdfBytes={pdfBytes}
+        pdfBytes={modalBakedBytes || pdfBytes}
         fileName={fileName}
         onApplyCompressed={async (bytes) => {
-          await loadPdfData(bytes, `compressed_${fileName}`, 'editor', { replaceActive: true });
+          await loadPdfData(bytes, buildPrefixedName('compressed', fileName), 'editor', { replaceActive: true });
           setSavedFileBanner({ path: fileName, msg: 'কম্প্রেসড পিডিএফ এডিটরে লোড করা হয়েছে!' });
         }}
         onSaveCompressed={async (bytes) => {
-          await saveBytesToDisk(bytes, `compressed_${fileName || 'doc.pdf'}`, 'কম্প্রেসড পিডিএফ সফলভাবে সংরক্ষিত হয়েছে!', true);
+          await saveBytesToDisk(bytes, buildPrefixedName('compressed', fileName), 'কম্প্রেসড পিডিএফ সফলভাবে সংরক্ষিত হয়েছে!', true);
         }}
       />
 
       <MultiMergeModal
         isOpen={isMultiMergeModalOpen}
         onClose={() => setIsMultiMergeModalOpen(false)}
-        initialFile={pdfBytes ? { id: 'current', name: fileName, bytes: pdfBytes } : null}
+        initialFile={modalBakedBytes || pdfBytes ? { id: 'current', name: fileName, bytes: modalBakedBytes || pdfBytes } : null}
         onMerged={async (mergedBytes, name) => {
           await loadPdfData(mergedBytes, name, 'editor');
           setSavedFileBanner({ path: name, msg: 'একাধিক পিডিএফ সফলভাবে মার্জ করা হয়েছে!' });
@@ -1387,7 +1475,7 @@ export default function App() {
       <SecurityModal
         isOpen={isSecurityModalOpen}
         onClose={() => setIsSecurityModalOpen(false)}
-        pdfBytes={pdfBytes}
+        pdfBytes={modalBakedBytes || pdfBytes}
         fileName={fileName}
         onSaveResult={async (bytes, name, msg) => {
           await saveBytesToDisk(bytes, name, msg, false);
@@ -1430,7 +1518,10 @@ export default function App() {
           }))
         }
         onSave={() => {
-          alert('ফর্মের তথ্য সফলভাবে আপডেট হয়েছে! সেভ করার সময় এটি পিডিএফে লেখা হবে।');
+          setSavedFileBanner({
+            path: fileName,
+            msg: 'ফর্মের তথ্য আপডেট হয়েছে! সেভ করার সময় এটি পিডিএফে লেখা হবে।'
+          });
         }}
       />
     </div>
