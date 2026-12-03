@@ -362,8 +362,8 @@ ipcMain.handle('shell:openFile', async (event, filePath) => {
     }
     const resolved = path.resolve(filePath);
     const ext = path.extname(resolved).toLowerCase();
-    if (!['.pdf', '.zip'].includes(ext)) {
-      return { success: false, error: 'শুধুমাত্র PDF বা ZIP ফাইল ওপেন করা যাবে।' };
+    if (!['.pdf', '.zip', '.docx', '.xlsx'].includes(ext)) {
+      return { success: false, error: 'শুধুমাত্র PDF, ZIP, DOCX বা XLSX ফাইল ওপেন করা যাবে।' };
     }
     if (fs.existsSync(resolved)) {
       await shell.openPath(resolved);

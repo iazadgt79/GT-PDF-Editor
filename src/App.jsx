@@ -41,6 +41,8 @@ import StampModal from './components/StampModal';
 import PasswordPromptModal from './components/PasswordPromptModal';
 import CropModal from './components/CropModal';
 import ImageToPdfModal from './components/ImageToPdfModal';
+import ScanToPdfModal from './components/ScanToPdfModal';
+import ConvertOfficeModal from './components/ConvertOfficeModal';
 import {
   FileUp,
   Sparkles,
@@ -129,6 +131,8 @@ export default function App() {
   const [isStampModalOpen, setIsStampModalOpen] = useState(false);
   const [isCropModalOpen, setIsCropModalOpen] = useState(false);
   const [isImageToPdfModalOpen, setIsImageToPdfModalOpen] = useState(false);
+  const [isScanToPdfModalOpen, setIsScanToPdfModalOpen] = useState(false);
+  const [officeConvertMode, setOfficeConvertMode] = useState(null); // null | 'word' | 'excel'
   const [showFormsModal, setShowFormsModal] = useState(false);
 
   // Baked bytes snapshot passed to Compress / MultiMerge / Security modals so edits are never lost
@@ -1138,6 +1142,15 @@ export default function App() {
           setIsOcrModalOpen(true);
         }
         break;
+      case 'pdf-to-word':
+        if (await ensurePdf()) setOfficeConvertMode('word');
+        break;
+      case 'pdf-to-excel':
+        if (await ensurePdf()) setOfficeConvertMode('excel');
+        break;
+      case 'scan-to-pdf':
+        setIsScanToPdfModalOpen(true);
+        break;
       case 'pdf-to-img':
         if (await ensurePdf()) await handleExportPdfToImages();
         break;
@@ -1657,6 +1670,46 @@ export default function App() {
         onCreated={async (bytes, name, count) => {
           await loadPdfData(bytes, name, 'editor');
           setSavedFileBanner({ path: name, msg: `${count}টি ছবি দিয়ে নতুন পিডিএফ তৈরি সম্পন্ন হয়েছে!` });
+        }}
+      />
+
+      <ScanToPdfModal
+        isOpen={isScanToPdfModalOpen}
+        onClose={() => setIsScanToPdfModalOpen(false)}
+        onCreated={async (bytes, name, count) => {
+          await loadPdfData(bytes, name, 'editor');
+          setSavedFileBanner({ path: name, msg: `${count}টি স্ক্যান করা পৃষ্ঠা দিয়ে PDF তৈরি সম্পন্ন হয়েছে!` });
+        }}
+      />
+
+      <ConvertOfficeModal
+        isOpen={Boolean(officeConvertMode)}
+        mode={officeConvertMode || 'word'}
+        onClose={() => setOfficeConvertMode(null)}
+        pdfProxy={pdfProxy}
+        fileName={fileName}
+        onSaveExport={async ({ bytes, defaultName, filterName, extensions, mime, msg }) => {
+          const uint8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+          if (window.electronAPI?.saveBinaryDialog) {
+            const res = await window.electronAPI.saveBinaryDialog({
+              buffer: uint8,
+              defaultName,
+              filterName,
+              extensions
+            });
+            if (res.success) {
+              setSavedFileBanner({ path: res.filePath, msg });
+            }
+          } else {
+            const blob = new Blob([uint8], { type: mime });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = defaultName;
+            a.click();
+            URL.revokeObjectURL(url);
+            setSavedFileBanner({ path: defaultName, msg });
+          }
         }}
       />
 

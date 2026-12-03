@@ -2,6 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
 import { PDFDocument, StandardFonts, rgb } from '@cantoo/pdf-lib';
+import * as XLSX from 'xlsx';
+
+import {
+  groupTextItemsIntoLines,
+  groupTextItemsIntoTableRows,
+  buildWordDocxFromPages,
+  buildExcelXlsxFromPages
+} from '../src/utils/pdfConvert.js';
 
 import {
   parsePageRanges,
@@ -284,4 +292,48 @@ test('applySearchableOcrLayerToDoc embeds invisible searchable OCR words into pa
   const allText = extractAllRawAndInflatedText(searchable);
   assert.ok(allText.includes('INVOICE'), 'OCR word INVOICE must exist in searchable PDF stream');
   assert.ok(allText.includes('TOTAL999'), 'OCR word TOTAL999 must exist in searchable PDF stream');
+});
+
+test('groupTextItemsIntoLines & buildWordDocxFromPages produce a valid DOCX archive', async () => {
+  const items = [
+    { str: 'Invoice', x: 50, y: 40, width: 60, fontSize: 22 },
+    { str: 'Report', x: 118, y: 41, width: 55, fontSize: 22 },
+    { str: 'Total:', x: 50, y: 90, width: 40, fontSize: 12 },
+    { str: '$500', x: 96, y: 90, width: 35, fontSize: 12 }
+  ];
+  const lines = groupTextItemsIntoLines(items);
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0].text, 'Invoice Report');
+  assert.equal(lines[1].text, 'Total: $500');
+
+  const docxBytes = await buildWordDocxFromPages([lines]);
+  assert.ok(docxBytes.byteLength > 500, 'DOCX output should be non-empty');
+  // Valid OOXML ZIP magic header PK\x03\x04
+  assert.equal(docxBytes[0], 0x50);
+  assert.equal(docxBytes[1], 0x4b);
+});
+
+test('groupTextItemsIntoTableRows & buildExcelXlsxFromPages produce a readable XLSX workbook', () => {
+  const items = [
+    { str: 'Item', x: 40, y: 40, width: 30, fontSize: 12 },
+    { str: 'Qty', x: 200, y: 40, width: 25, fontSize: 12 },
+    { str: 'Price', x: 340, y: 40, width: 35, fontSize: 12 },
+    { str: 'Paper', x: 40, y: 70, width: 35, fontSize: 12 },
+    { str: '2', x: 200, y: 70, width: 10, fontSize: 12 },
+    { str: '150', x: 340, y: 70, width: 25, fontSize: 12 }
+  ];
+  const rows = groupTextItemsIntoTableRows(items);
+  assert.deepEqual(rows, [
+    ['Item', 'Qty', 'Price'],
+    ['Paper', '2', '150']
+  ]);
+
+  const xlsxBytes = buildExcelXlsxFromPages([rows], false);
+  const wb = XLSX.read(xlsxBytes, { type: 'array' });
+  assert.deepEqual(wb.SheetNames, ['Page_1']);
+  const parsed = XLSX.utils.sheet_to_json(wb.Sheets.Page_1, { header: 1 });
+  assert.deepEqual(parsed, [
+    ['Item', 'Qty', 'Price'],
+    ['Paper', '2', '150']
+  ]);
 });

@@ -20,7 +20,9 @@ import {
   Clock,
   FileText,
   Crop,
-  EyeOff
+  EyeOff,
+  Camera,
+  FileSpreadsheet
 } from 'lucide-react';
 
 export default function DashboardHub({
@@ -135,6 +137,39 @@ export default function DashboardHub({
       shadow: 'shadow-amber-500/20'
     },
     {
+      id: 'pdf-to-word',
+      title: 'PDF to Word',
+      category: 'convert',
+      badge: 'DOCX',
+      badgeColor: 'bg-blue-600',
+      description: 'পিডিএফ থেকে এডিটযোগ্য Microsoft Word (.docx) ফাইল তৈরি।',
+      icon: FileText,
+      color: 'from-blue-600 to-sky-600',
+      shadow: 'shadow-blue-500/20'
+    },
+    {
+      id: 'pdf-to-excel',
+      title: 'PDF to Excel',
+      category: 'convert',
+      badge: 'XLSX',
+      badgeColor: 'bg-emerald-600',
+      description: 'পিডিএফের টেবিল ও ডাটা Microsoft Excel (.xlsx) শিটে রূপান্তর।',
+      icon: FileSpreadsheet,
+      color: 'from-emerald-600 to-teal-600',
+      shadow: 'shadow-emerald-500/20'
+    },
+    {
+      id: 'scan-to-pdf',
+      title: 'Scan to PDF',
+      category: 'convert',
+      badge: 'ক্যামেরা স্ক্যান',
+      badgeColor: 'bg-teal-600',
+      description: 'ক্যামেরা বা ছবিতে Magic Scan ফিল্টার দিয়ে ঝকঝকে PDF বানান।',
+      icon: Camera,
+      color: 'from-teal-600 to-emerald-600',
+      shadow: 'shadow-teal-500/20'
+    },
+    {
       id: 'pdf-to-img',
       title: 'PDF to Image',
       category: 'convert',
@@ -200,7 +235,7 @@ export default function DashboardHub({
         <div className="text-center space-y-2.5 pt-1">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-semibold">
             <Zap className="w-3.5 h-3.5" />
-            <span>GT PDF Editor v2.3 • ১৪টি প্রো টুল • লোকাল প্রসেসিং • বাংলা ইউনিকোড</span>
+            <span>GT PDF Editor v2.4 • ১৭টি প্রো টুল • Word/Excel/Scan • বাংলা ইউনিকোড</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
             সব পিডিএফ টুল <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">এক জায়গায়</span>
@@ -231,7 +266,7 @@ export default function DashboardHub({
         {/* Category Filter Pills */}
         <div className="flex flex-wrap items-center justify-center gap-2">
           {[
-            { id: 'all', label: 'সব টুল (১৪)' },
+            { id: 'all', label: 'সব টুল (১৭)' },
             { id: 'edit', label: 'এডিট, সাইন ও OCR' },
             { id: 'organize', label: 'পেজ সাজান ও মার্জ' },
             { id: 'optimize', label: 'কম্প্রেস' },
