@@ -6,12 +6,55 @@ const fsp = fs.promises;
 let mainWindow;
 let pendingExternalPdfPath = null;
 
-// Security: track file paths explicitly authorized by user dialogs, CLI args, or app saves
+// Security: track file paths explicitly authorized by user dialogs, CLI args, saves, or persisted recents
 const authorizedPaths = new Set();
 
-function authorizePath(filePath) {
+function getRecentsStorePath() {
+  return path.join(app.getPath('userData'), 'authorized-recents.json');
+}
+
+function loadAuthorizedRecents() {
+  try {
+    const storePath = getRecentsStorePath();
+    if (fs.existsSync(storePath)) {
+      const list = JSON.parse(fs.readFileSync(storePath, 'utf8'));
+      if (Array.isArray(list)) {
+        list.forEach((p) => {
+          if (typeof p === 'string') authorizedPaths.add(path.resolve(p));
+        });
+      }
+    }
+  } catch {
+    // ignore corrupt recents store
+  }
+}
+
+function persistAuthorizedPdf(filePath) {
+  try {
+    const resolved = path.resolve(filePath);
+    if (!resolved.toLowerCase().endsWith('.pdf')) return;
+    const storePath = getRecentsStorePath();
+    let existing = [];
+    if (fs.existsSync(storePath)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(storePath, 'utf8'));
+        if (Array.isArray(parsed)) existing = parsed;
+      } catch {
+        existing = [];
+      }
+    }
+    const next = [resolved, ...existing.filter((p) => p !== resolved)].slice(0, 20);
+    fs.writeFileSync(storePath, JSON.stringify(next, null, 2), 'utf8');
+  } catch {
+    // ignore
+  }
+}
+
+function authorizePath(filePath, persistIfPdf = true) {
   if (filePath && typeof filePath === 'string') {
-    authorizedPaths.add(path.resolve(filePath));
+    const resolved = path.resolve(filePath);
+    authorizedPaths.add(resolved);
+    if (persistIfPdf) persistAuthorizedPdf(resolved);
   }
 }
 
@@ -28,38 +71,6 @@ function extractPdfArg(argv) {
   }
   return null;
 }
-
-// Single instance lock so double-clicking a PDF opens in the existing window
-const gotTheLock = app.requestSingleInstanceLock();
-if (!gotTheLock) {
-  app.quit();
-} else {
-  app.on('second-instance', (event, commandLine) => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-      const pdfArg = extractPdfArg(commandLine);
-      if (pdfArg) {
-        authorizePath(pdfArg);
-        mainWindow.webContents.send('app:openExternalPdf', pdfArg);
-      }
-    }
-  });
-}
-
-// macOS open-file support
-app.on('open-file', (event, filePath) => {
-  event.preventDefault();
-  if (filePath && filePath.toLowerCase().endsWith('.pdf') && fs.existsSync(filePath)) {
-    const resolved = path.resolve(filePath);
-    authorizePath(resolved);
-    if (mainWindow && !mainWindow.webContents.isLoading()) {
-      mainWindow.webContents.send('app:openExternalPdf', resolved);
-    } else {
-      pendingExternalPdfPath = resolved;
-    }
-  }
-});
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -85,7 +96,6 @@ function createWindow() {
     mainWindow.focus();
   });
 
-  // Security: prevent unexpected navigation or popup windows
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.webContents.on('will-navigate', (event, url) => {
     const allowedDev = url.startsWith('http://localhost:5173');
@@ -95,7 +105,6 @@ function createWindow() {
     }
   });
 
-  // Properly handle beforeunload when renderer has unsaved changes
   mainWindow.webContents.on('will-prevent-unload', (event) => {
     const choice = dialog.showMessageBoxSync(mainWindow, {
       type: 'question',
@@ -106,7 +115,7 @@ function createWindow() {
       message: 'আপনার কিছু পরিবর্তন এখনো সংরক্ষণ করা হয়নি। তবুও কি GT PDF Editor বন্ধ করতে চান?'
     });
     if (choice === 0) {
-      event.preventDefault(); // Allow unload/close
+      event.preventDefault();
     }
   });
 
@@ -131,18 +140,49 @@ function createWindow() {
   }
 }
 
-app.whenReady().then(() => {
-  createWindow();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+// Single instance lock: if lock fails, quit immediately and NEVER call app.whenReady/createWindow
+const gotTheLock = app.requestSingleInstanceLock();
+if (!gotTheLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (event, commandLine) => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+      const pdfArg = extractPdfArg(commandLine);
+      if (pdfArg) {
+        authorizePath(pdfArg);
+        mainWindow.webContents.send('app:openExternalPdf', pdfArg);
+      }
+    }
   });
-});
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});
+  app.on('open-file', (event, filePath) => {
+    event.preventDefault();
+    if (filePath && filePath.toLowerCase().endsWith('.pdf') && fs.existsSync(filePath)) {
+      const resolved = path.resolve(filePath);
+      authorizePath(resolved);
+      if (mainWindow && !mainWindow.webContents.isLoading()) {
+        mainWindow.webContents.send('app:openExternalPdf', resolved);
+      } else {
+        pendingExternalPdfPath = resolved;
+      }
+    }
+  });
 
-// Helper: normalize incoming IPC binary payload (Uint8Array / ArrayBuffer / Array)
+  app.whenReady().then(() => {
+    loadAuthorizedRecents();
+    createWindow();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+}
+
 function toNodeBuffer(data) {
   if (Buffer.isBuffer(data)) return data;
   if (data instanceof Uint8Array) return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
@@ -151,7 +191,6 @@ function toNodeBuffer(data) {
   throw new Error('Invalid binary buffer');
 }
 
-// IPC: Open single PDF (returns Uint8Array directly, no Array.from blowup!)
 ipcMain.handle('dialog:openPdf', async () => {
   try {
     const result = await dialog.showOpenDialog(mainWindow, {
@@ -176,7 +215,6 @@ ipcMain.handle('dialog:openPdf', async () => {
   }
 });
 
-// IPC: Open multiple PDFs
 ipcMain.handle('dialog:openMultiplePdfs', async () => {
   try {
     const result = await dialog.showOpenDialog(mainWindow, {
@@ -206,20 +244,19 @@ ipcMain.handle('dialog:openMultiplePdfs', async () => {
   }
 });
 
-// IPC: Open PDF by path (restricted strictly to existing .pdf files)
+// STRICT security: ONLY opens paths previously authorized via user dialog, CLI/open-file, save, or persisted recents
 ipcMain.handle('file:openPdfByPath', async (event, rawPath) => {
   try {
     if (!rawPath || typeof rawPath !== 'string') {
       return { error: 'ফাইল পাথ সঠিক নয়।' };
     }
     const resolved = path.resolve(rawPath);
-    if (!resolved.toLowerCase().endsWith('.pdf')) {
-      return { error: 'শুধুমাত্র .pdf ফাইল ওপেন করা যাবে।' };
+    if (!isPathAuthorized(resolved) || !resolved.toLowerCase().endsWith('.pdf')) {
+      return { error: 'অননুমোদিত ফাইল পাথ। অনুগ্রহ করে Open ডায়ালগ দিয়ে ফাইলটি খুলুন।' };
     }
     if (!fs.existsSync(resolved)) {
       return { error: 'ফাইলটি আর ওই লোকেশনে পাওয়া যায়নি।' };
     }
-    authorizePath(resolved);
     const fileBuffer = await fsp.readFile(resolved);
     return {
       filePath: resolved,
@@ -231,21 +268,19 @@ ipcMain.handle('file:openPdfByPath', async (event, rawPath) => {
   }
 });
 
-// IPC: Save PDF in-place (restricted to previously authorized .pdf path)
 ipcMain.handle('file:saveInPlace', async (event, { buffer, filePath }) => {
   try {
     if (!isPathAuthorized(filePath) || !filePath.toLowerCase().endsWith('.pdf')) {
       return { success: false, error: 'অননুমোদিত ফাইল পাথ। Save As ব্যবহার করুন।' };
     }
-    const nodeBuf = toNodeBuffer(buffer);
-    await fsp.writeFile(path.resolve(filePath), nodeBuf);
-    return { success: true, filePath: path.resolve(filePath) };
+    const resolved = path.resolve(filePath);
+    await fsp.writeFile(resolved, toNodeBuffer(buffer));
+    return { success: true, filePath: resolved };
   } catch (err) {
     return { success: false, error: err.message };
   }
 });
 
-// IPC: Save PDF with dialog
 ipcMain.handle('dialog:savePdf', async (event, { buffer, defaultName }) => {
   try {
     if (mainWindow) mainWindow.focus();
@@ -273,7 +308,6 @@ ipcMain.handle('dialog:savePdf', async (event, { buffer, defaultName }) => {
   }
 });
 
-// IPC: Save binary file (e.g. ZIP) with dialog
 ipcMain.handle('dialog:saveBinary', async (event, { buffer, defaultName, filterName = 'ZIP Archive', extensions = ['zip'] }) => {
   try {
     if (mainWindow) mainWindow.focus();
@@ -293,14 +327,13 @@ ipcMain.handle('dialog:saveBinary', async (event, { buffer, defaultName, filterN
 
     const resolved = path.resolve(result.filePath);
     await fsp.writeFile(resolved, toNodeBuffer(buffer));
-    authorizePath(resolved);
+    authorizePath(resolved, false);
     return { success: true, filePath: resolved };
   } catch (err) {
     return { success: false, error: err.message };
   }
 });
 
-// IPC: Quick Save PDF directly to Downloads (avoids edited_edited_ prefix duplication)
 ipcMain.handle('file:quickSavePdf', async (event, { buffer, defaultName }) => {
   try {
     const downloadsDir = app.getPath('downloads');
@@ -322,7 +355,6 @@ ipcMain.handle('file:quickSavePdf', async (event, { buffer, defaultName }) => {
   }
 });
 
-// IPC: Open file in default system app (restricted strictly to authorized PDF/ZIP paths)
 ipcMain.handle('shell:openFile', async (event, filePath) => {
   try {
     if (!isPathAuthorized(filePath)) {
@@ -343,7 +375,6 @@ ipcMain.handle('shell:openFile', async (event, filePath) => {
   }
 });
 
-// IPC: Show file in Explorer (restricted strictly to authorized paths)
 ipcMain.handle('shell:showInFolder', async (event, filePath) => {
   try {
     if (!isPathAuthorized(filePath)) {

@@ -4,8 +4,28 @@ import {
   PDFTextField,
   PDFDropdown,
   PDFRadioGroup,
+  StandardFonts,
+  rgb,
   degrees
 } from '@cantoo/pdf-lib';
+
+/**
+ * Parses hex color string '#rrggbb' to { r, g, b } 0-1
+ */
+export function hexToRgb01(hex) {
+  if (!hex || typeof hex !== 'string') return { r: 0, g: 0, b: 0 };
+  let clean = hex.replace('#', '');
+  if (clean.length === 3) {
+    clean = clean.split('').map((c) => c + c).join('');
+  }
+  const num = parseInt(clean, 16);
+  if (isNaN(num)) return { r: 0, g: 0, b: 0 };
+  return {
+    r: ((num >> 16) & 255) / 255,
+    g: ((num >> 8) & 255) / 255,
+    b: (num & 255) / 255,
+  };
+}
 
 /**
  * Maps a normalized visual point (u in [0..1] left->right, v in [0..1] top->bottom)
@@ -136,6 +156,68 @@ export async function rotatePageInDoc(pdfBytes, pageIndex, clockwise = true) {
   return await pdfDoc.save();
 }
 
+export async function deletePageInDoc(pdfBytes, pageIndex) {
+  const safeBytes = new Uint8Array(pdfBytes).slice(0);
+  const pdfDoc = await PDFDocument.load(safeBytes, { ignoreEncryption: true });
+  const total = pdfDoc.getPageCount();
+  if (total <= 1) {
+    throw new Error('একটিমাত্র পৃষ্ঠা থাকা অবস্থায় ডিলিট করা সম্ভব নয়।');
+  }
+  pdfDoc.removePage(pageIndex);
+  return await pdfDoc.save();
+}
+
+export async function movePageInDoc(pdfBytes, fromIndex, toIndex) {
+  const safeBytes = new Uint8Array(pdfBytes).slice(0);
+  const pdfDoc = await PDFDocument.load(safeBytes, { ignoreEncryption: true });
+  const total = pdfDoc.getPageCount();
+  if (fromIndex < 0 || fromIndex >= total || toIndex < 0 || toIndex >= total) {
+    return pdfBytes;
+  }
+  const pageIndices = Array.from({ length: total }, (_, i) => i);
+  const [removed] = pageIndices.splice(fromIndex, 1);
+  pageIndices.splice(toIndex, 0, removed);
+
+  const newDoc = await PDFDocument.create();
+  const copiedPages = await newDoc.copyPages(pdfDoc, pageIndices);
+  copiedPages.forEach((p) => newDoc.addPage(p));
+  return await newDoc.save();
+}
+
+export async function mergePdfDocuments(primaryBytes, secondaryBytes) {
+  return mergeMultiplePdfDocuments([primaryBytes, secondaryBytes]);
+}
+
+export async function mergeMultiplePdfDocuments(pdfBuffers = []) {
+  if (!pdfBuffers.length) {
+    throw new Error('মার্জ করার জন্য অন্তত ২টি পিডিএফ ফাইল প্রয়োজন।');
+  }
+  const mergedDoc = await PDFDocument.create();
+  for (const raw of pdfBuffers) {
+    const safeBytes = new Uint8Array(raw).slice(0);
+    const srcDoc = await PDFDocument.load(safeBytes, { ignoreEncryption: true });
+    const copiedPages = await mergedDoc.copyPages(srcDoc, srcDoc.getPageIndices());
+    copiedPages.forEach((p) => mergedDoc.addPage(p));
+  }
+  return await mergedDoc.save();
+}
+
+export async function extractPagesFromDoc(pdfBytes, pageIndices = []) {
+  if (!pageIndices || !pageIndices.length) {
+    throw new Error('কোনো পৃষ্ঠা নির্বাচন করা হয়নি।');
+  }
+  const safeBytes = new Uint8Array(pdfBytes).slice(0);
+  const srcDoc = await PDFDocument.load(safeBytes, { ignoreEncryption: true });
+  const newDoc = await PDFDocument.create();
+  const validIndices = pageIndices.filter((i) => i >= 0 && i < srcDoc.getPageCount());
+  if (!validIndices.length) {
+    throw new Error('নির্বাচিত পৃষ্ঠা নম্বরগুলো সঠিক নয়।');
+  }
+  const copiedPages = await newDoc.copyPages(srcDoc, validIndices);
+  copiedPages.forEach((p) => newDoc.addPage(p));
+  return await newDoc.save();
+}
+
 export async function splitAllPagesFromDoc(pdfBytes) {
   const safeBytes = new Uint8Array(pdfBytes).slice(0);
   const srcDoc = await PDFDocument.load(safeBytes, { ignoreEncryption: true });
@@ -148,6 +230,336 @@ export async function splitAllPagesFromDoc(pdfBytes) {
     outputs.push(await singleDoc.save());
   }
   return outputs;
+}
+
+export async function deleteMultiplePages(pdfBytes, indicesToDelete = []) {
+  const safeBytes = new Uint8Array(pdfBytes).slice(0);
+  const srcDoc = await PDFDocument.load(safeBytes, { ignoreEncryption: true });
+  const total = srcDoc.getPageCount();
+  const deleteSet = new Set(indicesToDelete);
+  const keepIndices = [];
+  for (let i = 0; i < total; i++) {
+    if (!deleteSet.has(i)) keepIndices.push(i);
+  }
+  if (!keepIndices.length) {
+    throw new Error('সবগুলো পৃষ্ঠা মুছে ফেলা যাবে না। অন্তত ১টি পৃষ্ঠা রাখতে হবে।');
+  }
+  const newDoc = await PDFDocument.create();
+  const copied = await newDoc.copyPages(srcDoc, keepIndices);
+  copied.forEach((p) => newDoc.addPage(p));
+  return await newDoc.save();
+}
+
+export async function reorderMultiplePages(pdfBytes, newOrderIndices = []) {
+  const safeBytes = new Uint8Array(pdfBytes).slice(0);
+  const srcDoc = await PDFDocument.load(safeBytes, { ignoreEncryption: true });
+  const newDoc = await PDFDocument.create();
+  const copied = await newDoc.copyPages(srcDoc, newOrderIndices);
+  copied.forEach((p) => newDoc.addPage(p));
+  return await newDoc.save();
+}
+
+/**
+ * Rebuilds a brand-new PDFDocument replacing specified page indices with flat PNG images.
+ * Because pages are copied into a FRESH PDFDocument, zero orphaned content streams from
+ * replaced/redacted pages can survive in the output binary!
+ *
+ * @param {Uint8Array} sourcePdfBytes
+ * @param {Map<number, { pngBytes: Uint8Array|string, width: number, height: number }>} replacedPagesMap
+ */
+export async function rebuildDocumentWithReplacedPages(sourcePdfBytes, replacedPagesMap) {
+  const safeBytes = new Uint8Array(sourcePdfBytes).slice(0);
+  const srcDoc = await PDFDocument.load(safeBytes, { ignoreEncryption: true });
+  const cleanDoc = await PDFDocument.create();
+  const total = srcDoc.getPageCount();
+
+  for (let i = 0; i < total; i++) {
+    if (replacedPagesMap.has(i)) {
+      const { pngBytes, width, height } = replacedPagesMap.get(i);
+      const pngImage = await cleanDoc.embedPng(pngBytes);
+      const newPage = cleanDoc.addPage([width, height]);
+      newPage.drawImage(pngImage, { x: 0, y: 0, width, height });
+    } else {
+      const [copied] = await cleanDoc.copyPages(srcDoc, [i]);
+      cleanDoc.addPage(copied);
+    }
+  }
+
+  return await cleanDoc.save();
+}
+
+/**
+ * Core annotation & form baker (works in browser with canvas hooks AND in pure Node unit tests!)
+ */
+export async function bakeAndSavePdfCore(pdfBytes, annotationsByPage = {}, formFieldValues = {}, hooks = {}) {
+  if (!pdfBytes || pdfBytes.byteLength === 0) {
+    throw new Error('পিডিএফ ডাটা পাওয়া যায়নি। অনুগ্রহ করে ফাইলটি পুনরায় ওপেন করুন।');
+  }
+
+  const {
+    renderTextToPng = null,
+    renderHighlighterToPng = null,
+    embedImage = async (doc, dataUrl) => doc.embedPng(dataUrl),
+    rasterizePages = null
+  } = hooks;
+
+  const safeBytes = new Uint8Array(pdfBytes).slice(0);
+  const pdfDoc = await PDFDocument.load(safeBytes, { ignoreEncryption: true });
+  const pages = pdfDoc.getPages();
+  let fallbackFont = null;
+
+  // 1. Fill Form Fields (minification-safe instanceof)
+  try {
+    const form = pdfDoc.getForm();
+    for (const [fieldName, val] of Object.entries(formFieldValues || {})) {
+      try {
+        const field = form.getField(fieldName);
+        if (!field) continue;
+        if (field instanceof PDFCheckBox) {
+          if (val) field.check();
+          else field.uncheck();
+        } else if (field instanceof PDFDropdown || field instanceof PDFRadioGroup) {
+          if (val) field.select(String(val));
+        } else if (field instanceof PDFTextField) {
+          field.setText(String(val ?? ''));
+        }
+      } catch (err) {
+        console.warn(`Could not set form field ${fieldName}:`, err);
+      }
+    }
+  } catch {
+    // No form in PDF
+  }
+
+  const redactedPageIndices = new Set();
+
+  // 2. Bake Annotations per page with full /Rotate + CropBox transform
+  for (let pageIdx = 0; pageIdx < pages.length; pageIdx++) {
+    const pageNum = pageIdx + 1;
+    const annots = annotationsByPage[pageNum] || [];
+    if (!annots.length) continue;
+
+    const page = pages[pageIdx];
+    const cropBox = page.getCropBox() || { x: 0, y: 0, ...page.getSize() };
+    const rot = ((page.getRotation().angle % 360) + 360) % 360;
+    const visualPageW = rot === 90 || rot === 270 ? cropBox.height : cropBox.width;
+    const visualPageH = rot === 90 || rot === 270 ? cropBox.width : cropBox.height;
+
+    for (const item of annots) {
+      const c = hexToRgb01(item.color || '#0f172a');
+      const opacity = item.opacity !== undefined ? Number(item.opacity) : 1.0;
+      const viewW = Number(item.viewWidth) > 0 ? Number(item.viewWidth) : visualPageW;
+      const viewH = Number(item.viewHeight) > 0 ? Number(item.viewHeight) : visualPageH;
+
+      if (item.type === 'text') {
+        const text = String(item.text || '');
+        if (!text.trim()) continue;
+        const rendered = renderTextToPng
+          ? renderTextToPng(
+              text,
+              item.fontSize || 16,
+              item.color || '#0f172a',
+              item.fontWeight || 'bold',
+              item.fontStyle || 'normal',
+              item.fontFamily || 'sans'
+            )
+          : null;
+
+        if (rendered && rendered.dataUrl) {
+          const pngImage = await pdfDoc.embedPng(rendered.dataUrl);
+          const spec = visualRectToPdfDrawSpec(item.x, item.y, rendered.pixelWidth, rendered.pixelHeight, viewW, viewH, cropBox, rot);
+          page.drawImage(pngImage, {
+            x: spec.x,
+            y: spec.y,
+            width: spec.width,
+            height: spec.height,
+            rotate: spec.rotate,
+            opacity
+          });
+        } else {
+          // Pure-Node / ASCII fallback when canvas is unavailable (e.g. unit tests)
+          if (!fallbackFont) fallbackFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
+          const fontSz = Number(item.fontSize || 16);
+          const spec = visualRectToPdfDrawSpec(item.x, item.y, fontSz * text.length * 0.6, fontSz * 1.2, viewW, viewH, cropBox, rot);
+          page.drawText(text, {
+            x: spec.x,
+            y: spec.y,
+            size: fontSz * spec.scaleY,
+            font: fallbackFont,
+            color: rgb(c.r, c.g, c.b),
+            rotate: spec.rotate,
+            opacity
+          });
+        }
+      } else if (item.type === 'whiteout' || item.type === 'redact' || item.type === 'edited_text') {
+        if (item.type === 'redact') redactedPageIndices.add(pageIdx);
+
+        const itemW = Math.max(10, Number(item.width || 30));
+        const itemH = Math.max(10, Number(item.height || 16));
+        const spec = visualRectToPdfDrawSpec(
+          Number(item.x || 0) - 1,
+          Number(item.y || 0) - 1,
+          itemW + 2,
+          itemH + 2,
+          viewW,
+          viewH,
+          cropBox,
+          rot
+        );
+
+        page.drawRectangle({
+          x: spec.x,
+          y: spec.y,
+          width: spec.width,
+          height: spec.height,
+          rotate: spec.rotate,
+          color: item.type === 'redact' ? rgb(0, 0, 0) : rgb(1, 1, 1),
+          opacity: 1
+        });
+
+        const replacement = item.replacementText !== undefined ? item.replacementText : item.text;
+        if (item.type !== 'redact' && replacement && String(replacement).trim()) {
+          const rendered = renderTextToPng
+            ? renderTextToPng(
+                String(replacement),
+                item.fontSize || 14,
+                item.color || '#0f172a',
+                item.fontWeight || 'normal',
+                item.fontStyle || 'normal',
+                item.fontFamily || 'sans'
+              )
+            : null;
+          if (rendered && rendered.dataUrl) {
+            const pngImage = await pdfDoc.embedPng(rendered.dataUrl);
+            const tSpec = visualRectToPdfDrawSpec(
+              Number(item.x || 0) + 1,
+              Number(item.y || 0),
+              rendered.pixelWidth,
+              rendered.pixelHeight,
+              viewW,
+              viewH,
+              cropBox,
+              rot
+            );
+            page.drawImage(pngImage, {
+              x: tSpec.x,
+              y: tSpec.y,
+              width: tSpec.width,
+              height: tSpec.height,
+              rotate: tSpec.rotate,
+              opacity: 1
+            });
+          }
+        }
+      } else if (item.type === 'rect') {
+        const spec = visualRectToPdfDrawSpec(
+          item.x,
+          item.y,
+          Math.max(1, Number(item.width || 10)),
+          Math.max(1, Number(item.height || 10)),
+          viewW,
+          viewH,
+          cropBox,
+          rot
+        );
+        page.drawRectangle({
+          x: spec.x,
+          y: spec.y,
+          width: spec.width,
+          height: spec.height,
+          rotate: spec.rotate,
+          borderColor: rgb(c.r, c.g, c.b),
+          borderWidth: (Number(item.strokeWidth) || 2) * spec.scaleX,
+          color: item.fill ? rgb(c.r, c.g, c.b) : undefined,
+          opacity
+        });
+      } else if (item.type === 'circle') {
+        const uCenter = (Number(item.x || 0) + Number(item.width || 10) / 2) / viewW;
+        const vCenter = (Number(item.y || 0) + Number(item.height || 10) / 2) / viewH;
+        const center = visualToPdfPoint(uCenter, vCenter, cropBox, rot);
+        const rxVisual = (Number(item.width || 10) / 2) * (visualPageW / viewW);
+        const ryVisual = (Number(item.height || 10) / 2) * (visualPageH / viewH);
+        const xScale = rot === 90 || rot === 270 ? ryVisual : rxVisual;
+        const yScale = rot === 90 || rot === 270 ? rxVisual : ryVisual;
+
+        page.drawEllipse({
+          x: center.x,
+          y: center.y,
+          xScale: Math.max(1, xScale),
+          yScale: Math.max(1, yScale),
+          borderColor: rgb(c.r, c.g, c.b),
+          borderWidth: (Number(item.strokeWidth) || 2) * (visualPageW / viewW),
+          opacity
+        });
+      } else if (item.type === 'line') {
+        const start = visualToPdfPoint(Number(item.x1 || 0) / viewW, Number(item.y1 || 0) / viewH, cropBox, rot);
+        const end = visualToPdfPoint(Number(item.x2 || 0) / viewW, Number(item.y2 || 0) / viewH, cropBox, rot);
+        page.drawLine({
+          start,
+          end,
+          thickness: (Number(item.strokeWidth) || 2) * (visualPageW / viewW),
+          color: rgb(c.r, c.g, c.b),
+          opacity
+        });
+      } else if (item.type === 'drawing' && Array.isArray(item.points) && item.points.length > 1) {
+        if (item.isHighlighter && renderHighlighterToPng) {
+          const strokePng = renderHighlighterToPng(item.points, item.color, item.strokeWidth || 14);
+          if (strokePng && strokePng.dataUrl) {
+            const img = await pdfDoc.embedPng(strokePng.dataUrl);
+            const spec = visualRectToPdfDrawSpec(strokePng.x, strokePng.y, strokePng.width, strokePng.height, viewW, viewH, cropBox, rot);
+            page.drawImage(img, {
+              x: spec.x,
+              y: spec.y,
+              width: spec.width,
+              height: spec.height,
+              rotate: spec.rotate,
+              opacity: 0.35
+            });
+          }
+        } else {
+          const pts = item.points;
+          const thickness = (Number(item.strokeWidth) || 2) * (visualPageW / viewW);
+          for (let i = 0; i < pts.length - 1; i++) {
+            const start = visualToPdfPoint(Number(pts[i].x || 0) / viewW, Number(pts[i].y || 0) / viewH, cropBox, rot);
+            const end = visualToPdfPoint(Number(pts[i + 1].x || 0) / viewW, Number(pts[i + 1].y || 0) / viewH, cropBox, rot);
+            page.drawLine({ start, end, thickness, color: rgb(c.r, c.g, c.b), opacity });
+          }
+        }
+      } else if (item.type === 'signature' || item.type === 'image' || item.type === 'stamp') {
+        if (item.dataUrl) {
+          const img = await embedImage(pdfDoc, item.dataUrl);
+          const spec = visualRectToPdfDrawSpec(
+            item.x,
+            item.y,
+            Math.max(1, Number(item.width || 120)),
+            Math.max(1, Number(item.height || 60)),
+            viewW,
+            viewH,
+            cropBox,
+            rot
+          );
+          page.drawImage(img, {
+            x: spec.x,
+            y: spec.y,
+            width: spec.width,
+            height: spec.height,
+            rotate: spec.rotate,
+            opacity
+          });
+        }
+      }
+    }
+  }
+
+  let savedBytes = await pdfDoc.save();
+
+  // 3. Truly Destructive Redaction: rebuild into a BRAND-NEW PDFDocument so ZERO orphaned streams remain!
+  if (redactedPageIndices.size > 0 && rasterizePages) {
+    const replacedMap = await rasterizePages(savedBytes, redactedPageIndices);
+    savedBytes = await rebuildDocumentWithReplacedPages(savedBytes, replacedMap);
+  }
+
+  return savedBytes;
 }
 
 function generateRandomOwnerPassword() {

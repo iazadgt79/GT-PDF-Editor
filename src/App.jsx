@@ -16,7 +16,8 @@ import {
   addWatermarkToDoc,
   addPageNumbersToDoc,
   searchTextInPdf,
-  createZipArchive
+  createZipArchive,
+  unlockPdfWithPassword
 } from './utils/pdfEngine';
 import Toolbar from './components/Toolbar';
 import SidebarThumbnails from './components/SidebarThumbnails';
@@ -217,11 +218,19 @@ export default function App() {
     ) => {
       try {
         const raw = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-        const pristineBytes = new Uint8Array(raw).slice(0);
-        const renderBytes = new Uint8Array(raw).slice(0);
+        let pristineBytes = new Uint8Array(raw).slice(0);
+        let wasDecryptedOnOpen = false;
 
-        const proxy = await loadPdfForRendering(renderBytes, password);
-        const detectedFields = await extractFormFields(pristineBytes.slice(0), password);
+        // Critical fix: if opened with a password, decrypt into clean unencrypted bytes immediately
+        // so annotations, split, extract, rotate, and merge all work cleanly without corrupting output!
+        if (password) {
+          pristineBytes = await unlockPdfWithPassword(pristineBytes, password);
+          wasDecryptedOnOpen = true;
+        }
+
+        const renderBytes = new Uint8Array(pristineBytes).slice(0);
+        const proxy = await loadPdfForRendering(renderBytes);
+        const detectedFields = await extractFormFields(pristineBytes.slice(0));
         const initialValues = {};
         detectedFields.forEach((f) => {
           initialValues[f.name] = f.value;
@@ -260,7 +269,14 @@ export default function App() {
         });
         setActiveTabId(tabId);
         setEditingItem(null);
-        setSavedFileBanner(null);
+        setSavedFileBanner(
+          wasDecryptedOnOpen
+            ? {
+                path: name,
+                msg: 'পাসওয়ার্ড দিয়ে আনলক করে খোলা হয়েছে (দ্রষ্টব্য: ডিক্রিপ্ট করার সময় ফর্ম ফিল্ড ও বুকমার্ক সংরক্ষিত নাও থাকতে পারে)।'
+              }
+            : null
+        );
         setSearchResults(null);
         setPasswordRequest(null);
 
@@ -687,6 +703,35 @@ export default function App() {
     }
   }, [pdfBytes, fileName, getBakedCurrentBytes]);
 
+  // Save In-Place (Ctrl+S): overwrites original file if opened from disk, otherwise Quick Saves to Downloads
+  const handleSaveInPlaceOrQuick = useCallback(async () => {
+    if (!pdfBytes) return;
+    if (window.electronAPI?.saveInPlace && activeTab?.filePath) {
+      setIsSaving(true);
+      try {
+        const finalBytes = await getBakedCurrentBytes();
+        const uint8 = finalBytes instanceof Uint8Array ? finalBytes : new Uint8Array(finalBytes);
+        const res = await window.electronAPI.saveInPlace({
+          buffer: uint8,
+          filePath: activeTab.filePath
+        });
+        if (res.success) {
+          setSavedFileBanner({
+            path: res.filePath,
+            msg: 'মূল ফাইলেই সফলভাবে সংরক্ষিত হয়েছে (Saved In-Place)!'
+          });
+          updateActiveTab({ hasUnsavedChanges: false });
+          return;
+        }
+      } catch (err) {
+        console.warn('Save in-place fallback to Quick Save:', err);
+      } finally {
+        setIsSaving(false);
+      }
+    }
+    await handleQuickSavePdf();
+  }, [pdfBytes, activeTab?.filePath, getBakedCurrentBytes, updateActiveTab, handleQuickSavePdf]);
+
   // Global Keyboard Shortcuts
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -700,7 +745,7 @@ export default function App() {
         handleRedo();
       } else if (key === 's') {
         e.preventDefault();
-        if (pdfBytes) handleQuickSavePdf();
+        if (pdfBytes) handleSaveInPlaceOrQuick();
       } else if (key === 'o') {
         e.preventDefault();
         handleOpenPdf('editor');
@@ -715,7 +760,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editingItem, pdfBytes, handleUndo, handleRedo, handleQuickSavePdf, handleOpenPdf, handlePrintPdf]);
+  }, [editingItem, pdfBytes, handleUndo, handleRedo, handleSaveInPlaceOrQuick, handleOpenPdf, handlePrintPdf]);
 
   // Search handler
   const handleRunSearch = async () => {
@@ -1450,7 +1495,10 @@ export default function App() {
 
       <CompressModal
         isOpen={isCompressModalOpen}
-        onClose={() => setIsCompressModalOpen(false)}
+        onClose={() => {
+          setIsCompressModalOpen(false);
+          setModalBakedBytes(null);
+        }}
         pdfBytes={modalBakedBytes || pdfBytes}
         fileName={fileName}
         onApplyCompressed={async (bytes) => {
@@ -1464,7 +1512,10 @@ export default function App() {
 
       <MultiMergeModal
         isOpen={isMultiMergeModalOpen}
-        onClose={() => setIsMultiMergeModalOpen(false)}
+        onClose={() => {
+          setIsMultiMergeModalOpen(false);
+          setModalBakedBytes(null);
+        }}
         initialFile={modalBakedBytes || pdfBytes ? { id: 'current', name: fileName, bytes: modalBakedBytes || pdfBytes } : null}
         onMerged={async (mergedBytes, name) => {
           await loadPdfData(mergedBytes, name, 'editor');
@@ -1474,7 +1525,10 @@ export default function App() {
 
       <SecurityModal
         isOpen={isSecurityModalOpen}
-        onClose={() => setIsSecurityModalOpen(false)}
+        onClose={() => {
+          setIsSecurityModalOpen(false);
+          setModalBakedBytes(null);
+        }}
         pdfBytes={modalBakedBytes || pdfBytes}
         fileName={fileName}
         onSaveResult={async (bytes, name, msg) => {

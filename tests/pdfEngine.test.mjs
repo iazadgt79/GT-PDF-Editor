@@ -1,18 +1,67 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, StandardFonts, rgb, degrees } from '@cantoo/pdf-lib';
+import zlib from 'node:zlib';
+import { PDFDocument, StandardFonts, rgb } from '@cantoo/pdf-lib';
 
-// Pure logic helpers copied/verified directly against pdfEngine math & @cantoo/pdf-lib behavior
 import {
   parsePageRanges,
   visualToPdfPoint,
   visualRectToPdfDrawSpec,
   extractFormFields,
   rotatePageInDoc,
+  extractPagesFromDoc,
   splitAllPagesFromDoc,
   protectPdfWithPassword,
-  unlockPdfWithPassword
+  unlockPdfWithPassword,
+  bakeAndSavePdfCore
 } from '../src/utils/pdfCore.js';
+
+// Minimal valid 1x1 PNG for testing destructive redaction rasterization in pure Node
+const TINY_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const TINY_PNG_BYTES = Buffer.from(TINY_PNG_BASE64, 'base64');
+
+function decodePdfHexStrings(str) {
+  return str.replace(/<([0-9A-Fa-f]{4,})>/g, (_m, hex) => {
+    try {
+      return Buffer.from(hex, 'hex').toString('latin1');
+    } catch {
+      return '';
+    }
+  });
+}
+
+/**
+ * Helper: extracts ALL raw text + inflated zlib streams + decoded PDF hex strings
+ * from a PDF binary to verify whether a string exists ANYWHERE (even in orphaned objects!).
+ */
+function extractAllRawAndInflatedText(pdfBytes) {
+  const buf = Buffer.from(pdfBytes);
+  let combined = buf.toString('latin1');
+  let offset = 0;
+
+  while (true) {
+    const start = buf.indexOf('stream', offset);
+    if (start === -1) break;
+    let dataStart = start + 6;
+    if (buf[dataStart] === 0x0d && buf[dataStart + 1] === 0x0a) dataStart += 2;
+    else if (buf[dataStart] === 0x0a) dataStart += 1;
+
+    const end = buf.indexOf('endstream', dataStart);
+    if (end === -1) break;
+
+    const slice = buf.subarray(dataStart, end);
+    try {
+      const inflated = zlib.inflateSync(slice).toString('latin1');
+      combined += '\n' + inflated + '\n' + decodePdfHexStrings(inflated);
+    } catch {
+      // Not a zlib stream
+    }
+    offset = end + 9;
+  }
+
+  return combined + '\n' + decodePdfHexStrings(combined);
+}
 
 test('parsePageRanges parses ranges, singles, duplicates, and clamps out-of-bounds', () => {
   assert.deepEqual(parsePageRanges('1-3, 5, 2, 8-10', 9), [0, 1, 2, 4, 7, 8]);
@@ -24,31 +73,23 @@ test('parsePageRanges parses ranges, singles, duplicates, and clamps out-of-boun
 test('visualToPdfPoint maps normalized screen coords accurately for 0, 90, 180, 270 rotations & CropBox', () => {
   const cropBox = { x: 10, y: 20, width: 600, height: 800 };
 
-  // Rotation 0: top-left (0,0) -> (10, 820), bottom-right (1,1) -> (610, 20)
   assert.deepEqual(visualToPdfPoint(0, 0, cropBox, 0), { x: 10, y: 820 });
   assert.deepEqual(visualToPdfPoint(1, 1, cropBox, 0), { x: 610, y: 20 });
-
-  // Rotation 90 CW: visual top-left (0,0) -> unrotated bottom-left (10, 20)
   assert.deepEqual(visualToPdfPoint(0, 0, cropBox, 90), { x: 10, y: 20 });
   assert.deepEqual(visualToPdfPoint(1, 0, cropBox, 90), { x: 10, y: 820 });
   assert.deepEqual(visualToPdfPoint(0, 1, cropBox, 90), { x: 610, y: 20 });
-
-  // Rotation 180: visual top-left (0,0) -> (610, 20)
   assert.deepEqual(visualToPdfPoint(0, 0, cropBox, 180), { x: 610, y: 20 });
-
-  // Rotation 270: visual top-left (0,0) -> (610, 820)
   assert.deepEqual(visualToPdfPoint(0, 0, cropBox, 270), { x: 610, y: 820 });
 });
 
 test('visualRectToPdfDrawSpec computes rotated draw spec with swapped visual dimensions on 90° page', () => {
   const cropBox = { x: 0, y: 0, width: 600, height: 800 };
-  // On 90° rotated page, visual viewport is 800x600
   const spec = visualRectToPdfDrawSpec(80, 60, 160, 60, 800, 600, cropBox, 90);
   assert.equal(spec.width, 160);
   assert.equal(spec.height, 60);
   assert.equal(spec.rotate.angle, 90);
-  assert.equal(spec.x, 120); // v1 = 120/600 = 0.2 -> 0.2 * 600 = 120
-  assert.equal(spec.y, 80);  // u0 = 80/800 = 0.1 -> 0.1 * 800 = 80
+  assert.equal(spec.x, 120);
+  assert.equal(spec.y, 80);
 });
 
 test('extractFormFields detects text, checkbox, and dropdown using instanceof', async () => {
@@ -102,21 +143,90 @@ test('rotatePageInDoc & splitAllPagesFromDoc work accurately in O(N)', async () 
   assert.equal(p2.getPages()[0].getRotation().angle, 90);
 });
 
-test('protectPdfWithPassword & unlockPdfWithPassword roundtrip cleanly', async () => {
+test('Encrypted PDF decrypt-on-open -> bake annotation -> extract page preserves both original & added text', async () => {
   const doc = await PDFDocument.create();
-  const page = doc.addPage([400, 400]);
+  const page = doc.addPage([500, 700]);
   const font = await doc.embedFont(StandardFonts.Helvetica);
-  page.drawText('Top Secret', { x: 50, y: 200, size: 18, font, color: rgb(0, 0, 0) });
-  const bytes = await doc.save();
+  page.drawText('ORIGINAL ENCRYPTED CONTENT', { x: 50, y: 600, size: 16, font, color: rgb(0, 0, 0) });
+  const plainBytes = await doc.save();
 
-  const locked = await protectPdfWithPassword(bytes, {
+  // Encrypt
+  const encryptedBytes = await protectPdfWithPassword(plainBytes, {
     userPassword: 'my-secret-pass',
     allowPrinting: true,
     allowCopying: false
   });
-  assert.ok(locked.byteLength > 0);
 
-  const unlocked = await unlockPdfWithPassword(locked, 'my-secret-pass');
-  const reopened = await PDFDocument.load(unlocked);
-  assert.equal(reopened.getPageCount(), 1);
+  // Decrypt-on-open (exact flow used in App.jsx loadPdfData)
+  const decryptedBytes = await unlockPdfWithPassword(encryptedBytes, 'my-secret-pass');
+
+  // Bake an annotation onto decrypted bytes
+  const bakedBytes = await bakeAndSavePdfCore(decryptedBytes, {
+    1: [{ type: 'text', x: 50, y: 120, text: 'ADDED NOTE', fontSize: 16, color: '#000000', viewWidth: 500, viewHeight: 700 }]
+  });
+
+  // Extract page 0
+  const extractedBytes = await extractPagesFromDoc(bakedBytes, [0]);
+  const allText = extractAllRawAndInflatedText(extractedBytes);
+
+  assert.ok(allText.includes('ORIGINAL ENCRYPTED CONTENT'), 'Original text must remain after decrypt + bake + extract');
+  assert.ok(allText.includes('ADDED NOTE'), 'Baked annotation text must exist after decrypt + bake + extract');
+});
+
+test('Truly destructive redaction removes SECRET from ALL raw & inflated PDF streams while preserving other pages', async () => {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+
+  const p1 = doc.addPage([500, 700]);
+  p1.drawText('SECRET ACCOUNT 12345678', { x: 50, y: 600, size: 16, font, color: rgb(0, 0, 0) });
+
+  const p2 = doc.addPage([500, 700]);
+  p2.drawText('PUBLIC PAGE TWO TEXT', { x: 50, y: 600, size: 16, font, color: rgb(0, 0, 0) });
+
+  const originalBytes = await doc.save();
+  assert.ok(extractAllRawAndInflatedText(originalBytes).includes('SECRET ACCOUNT 12345678'));
+
+  // Bake with redact on page 1 using destructive rebuild
+  const redactedBytes = await bakeAndSavePdfCore(
+    originalBytes,
+    {
+      1: [{ type: 'redact', x: 40, y: 80, width: 250, height: 30, viewWidth: 500, viewHeight: 700 }]
+    },
+    {},
+    {
+      rasterizePages: async (_bytes, indices) => {
+        const map = new Map();
+        for (const idx of indices) {
+          map.set(idx, { pngBytes: TINY_PNG_BYTES, width: 500, height: 700 });
+        }
+        return map;
+      }
+    }
+  );
+
+  const allInflated = extractAllRawAndInflatedText(redactedBytes);
+  assert.equal(allInflated.includes('SECRET ACCOUNT'), false, 'SECRET must NOT exist in any stream or orphaned object!');
+  assert.equal(allInflated.includes('12345678'), false, 'Redacted number must NOT exist anywhere in binary!');
+  assert.ok(allInflated.includes('PUBLIC PAGE TWO TEXT'), 'Non-redacted page 2 text must remain intact!');
+});
+
+test('bakeAndSavePdfCore updates form fields and bakes on 90° rotated page without error', async () => {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([600, 800]);
+  const form = doc.getForm();
+  const cb = form.createCheckBox('approved');
+  cb.addToPage(page, { x: 50, y: 500, width: 16, height: 16 });
+  const bytes = await doc.save();
+
+  const rotatedBytes = await rotatePageInDoc(bytes, 0, true);
+  const baked = await bakeAndSavePdfCore(
+    rotatedBytes,
+    {
+      1: [{ type: 'rect', x: 80, y: 60, width: 120, height: 40, color: '#ff0000', strokeWidth: 2, viewWidth: 800, viewHeight: 600 }]
+    },
+    { approved: true }
+  );
+
+  const fields = await extractFormFields(baked);
+  assert.equal(fields[0].value, true);
 });

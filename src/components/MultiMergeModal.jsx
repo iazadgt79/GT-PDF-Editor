@@ -6,11 +6,14 @@ export default function MultiMergeModal({ isOpen, onClose, initialFile, onMerged
   const [queue, setQueue] = useState([]);
   const [isMerging, setIsMerging] = useState(false);
   const fileInputRef = useRef(null);
+  const wasOpenRef = useRef(false);
 
+  // Only initialize queue on closed -> open transition so parent re-renders never wipe user-added files
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !wasOpenRef.current) {
       setQueue(initialFile ? [initialFile] : []);
     }
+    wasOpenRef.current = isOpen;
   }, [isOpen, initialFile]);
 
   if (!isOpen) return null;
