@@ -91,23 +91,23 @@ export default function PageOrganizerGrid({
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-slate-950 overflow-hidden select-none">
+    <div className="flex-1 flex flex-col h-full bg-surface text-on-surface overflow-hidden select-none">
       {/* Top Header & Batch Action Bar */}
-      <div className="bg-slate-900 border-b border-slate-800 p-3 sm:px-6 flex flex-wrap items-center justify-between gap-3 shadow-md z-10">
+      <div className="bg-surface-container-lowest border-b border-outline-variant p-3 sm:px-6 flex flex-wrap items-center justify-between gap-3 z-10">
         <div className="flex items-center gap-3">
           <button
             onClick={onBackToEditor}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 hover:text-white border border-slate-700 transition"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface border border-outline-variant transition"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4 text-primary" />
             <span>এডিটরে ফিরে যান</span>
           </button>
-          <div className="h-4 w-px bg-slate-700 hidden sm:block" />
+          <div className="h-4 w-px bg-outline-variant hidden sm:block" />
           <div>
-            <h2 className="text-sm font-bold text-white hidden sm:block">
+            <h2 className="font-headline text-sm font-bold text-on-surface hidden sm:block">
               ভিজ্যুয়াল পেজ অর্গানাইজার ({pageCount}টি পৃষ্ঠা)
             </h2>
-            <p className="text-[10px] text-slate-400 hidden md:block">
+            <p className="text-[10px] text-on-surface-variant hidden md:block">
               যেকোনো পেজ মাউস দিয়ে ড্র্যাগ করে অন্য পেজের জায়গায় ছেড়ে দিয়ে ক্রম সাজান
             </p>
           </div>
@@ -117,12 +117,12 @@ export default function PageOrganizerGrid({
         <div className="flex items-center gap-2 flex-wrap">
           <button
             onClick={handleSelectAll}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 hover:text-white border border-slate-700 transition"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface border border-outline-variant transition"
           >
             {selectedPages.size === pageCount ? (
-              <CheckSquare className="w-3.5 h-3.5 text-blue-400" />
+              <CheckSquare className="w-3.5 h-3.5 text-primary" />
             ) : (
-              <Square className="w-3.5 h-3.5" />
+              <Square className="w-3.5 h-3.5 text-outline" />
             )}
             <span>{selectedPages.size === pageCount ? 'সব আনসিলেক্ট' : 'সব সিলেক্ট'}</span>
           </button>
@@ -130,10 +130,10 @@ export default function PageOrganizerGrid({
           {onRotateAllPages && (
             <button
               onClick={() => onRotateAllPages(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-amber-300 border border-slate-700 transition"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-low hover:bg-primary-tint text-xs font-semibold text-on-surface border border-outline-variant transition"
               title="সব পৃষ্ঠা একসাথে ৯০° ডানে ঘোরান"
             >
-              <RotateCw className="w-3.5 h-3.5" />
+              <RotateCw className="w-3.5 h-3.5 text-primary" />
               <span>সব রোটেট</span>
             </button>
           )}
@@ -141,10 +141,10 @@ export default function PageOrganizerGrid({
           {onInsertBlankPage && (
             <button
               onClick={() => onInsertBlankPage()}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-cyan-300 border border-slate-700 transition"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-low hover:bg-primary-tint text-xs font-semibold text-on-surface border border-outline-variant transition"
               title="ডকুমেন্টের শেষে একটি খালি পৃষ্ঠা যোগ করুন"
             >
-              <PlusSquare className="w-3.5 h-3.5" />
+              <PlusSquare className="w-3.5 h-3.5 text-primary" />
               <span>খালি পেজ</span>
             </button>
           )}
@@ -153,7 +153,7 @@ export default function PageOrganizerGrid({
             <>
               <button
                 onClick={handleBatchExtract}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white shadow-lg transition"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-primary-tint hover:bg-surface-variant text-xs font-semibold text-on-primary-tint transition"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>এক্সট্র্যাক্ট ({selectedPages.size})</span>
@@ -161,7 +161,7 @@ export default function PageOrganizerGrid({
 
               <button
                 onClick={handleBatchDelete}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600/90 hover:bg-red-600 text-xs font-semibold text-white shadow transition"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-error hover:bg-error/90 text-xs font-semibold text-on-error transition"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>ডিলিট ({selectedPages.size})</span>
@@ -171,15 +171,15 @@ export default function PageOrganizerGrid({
 
           <button
             onClick={onOpenSplitModal}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white shadow transition"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-surface-container-low hover:bg-primary-tint text-xs font-semibold text-on-surface border border-outline-variant transition"
           >
-            <Scissors className="w-3.5 h-3.5" />
+            <Scissors className="w-3.5 h-3.5 text-primary" />
             <span>পেজ স্প্লিট</span>
           </button>
 
           <button
             onClick={onSaveCurrentDoc}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shadow-lg transition"
+            className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-primary hover:bg-primary-container text-xs font-semibold text-on-primary shadow-sm transition"
           >
             <Save className="w-3.5 h-3.5" />
             <span>সেভ করুন</span>
@@ -189,7 +189,7 @@ export default function PageOrganizerGrid({
 
       {/* Draggable Grid Container */}
       <div className="flex-1 overflow-y-auto p-6 sm:p-8">
-        <div className="max-w-7xl mx-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6">
+        <div className="max-w-7xl mx-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-5">
           {Array.from({ length: pageCount }, (_, i) => i).map((pageIdx) => {
             const pageNum = pageIdx + 1;
             const isSelected = selectedPages.has(pageIdx);
@@ -210,41 +210,40 @@ export default function PageOrganizerGrid({
                   setDragOverIdx(null);
                 }}
                 onClick={() => toggleSelectPage(pageIdx)}
-                className={`group relative rounded-2xl border-2 transition-all duration-150 p-2.5 flex flex-col items-center bg-slate-900 shadow-lg cursor-grab active:cursor-grabbing ${
+                className={`group relative rounded-2xl border-2 transition-all duration-150 p-2.5 flex flex-col items-center bg-surface-container-lowest shadow-sm cursor-grab active:cursor-grabbing ${
                   isDragOver
-                    ? 'border-emerald-400 ring-4 ring-emerald-500/40 scale-105'
+                    ? 'border-primary ring-4 ring-primary/25 scale-105'
                     : isSelected
-                    ? 'border-blue-500 ring-2 ring-blue-500/50 bg-slate-800/80'
-                    : 'border-slate-800 hover:border-slate-600 hover:-translate-y-1'
+                    ? 'border-primary ring-2 ring-primary/20 bg-primary-tint/20'
+                    : 'border-outline-variant hover:border-primary/60 hover:shadow-md'
                 } ${isDragged ? 'opacity-40 scale-95' : ''}`}
               >
-                {/* Header checkbox, drag handle & rotate buttons */}
                 <div
                   className="flex items-center justify-between w-full mb-2"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <label className="flex items-center gap-1.5 cursor-pointer">
-                    <GripVertical className="w-3.5 h-3.5 text-slate-500" />
+                    <GripVertical className="w-3.5 h-3.5 text-outline" />
                     <input
                       type="checkbox"
                       checked={isSelected}
                       onChange={() => toggleSelectPage(pageIdx)}
-                      className="w-4 h-4 rounded text-blue-600 bg-slate-800 border-slate-600 cursor-pointer"
+                      className="w-4 h-4 rounded accent-primary cursor-pointer"
                     />
-                    <span className="text-xs font-bold text-slate-300">পৃষ্ঠা {pageNum}</span>
+                    <span className="text-xs font-bold text-on-surface">পৃষ্ঠা {pageNum}</span>
                   </label>
 
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => onRotatePage(pageIdx, false)}
-                      className="p-1 hover:text-blue-400 text-slate-400 hover:bg-slate-800 rounded transition"
+                      className="p-1 hover:text-primary text-on-surface-variant hover:bg-primary-tint rounded-full transition"
                       title="বামে ৯০° ঘোরান"
                     >
                       <RotateCcw className="w-3 h-3" />
                     </button>
                     <button
                       onClick={() => onRotatePage(pageIdx, true)}
-                      className="p-1 hover:text-blue-400 text-slate-400 hover:bg-slate-800 rounded transition"
+                      className="p-1 hover:text-primary text-on-surface-variant hover:bg-primary-tint rounded-full transition"
                       title="ডানে ৯০° ঘোরান"
                     >
                       <RotateCw className="w-3 h-3" />
@@ -252,8 +251,7 @@ export default function PageOrganizerGrid({
                   </div>
                 </div>
 
-                {/* Page Thumbnail Preview */}
-                <div className="w-full h-52 bg-slate-950 rounded-xl border border-slate-800/80 flex items-center justify-center overflow-hidden relative shadow-inner">
+                <div className="w-full h-52 bg-surface-container rounded-xl border border-outline-variant/60 flex items-center justify-center overflow-hidden relative">
                   {thumbUrl ? (
                     <img
                       src={thumbUrl}
@@ -261,20 +259,19 @@ export default function PageOrganizerGrid({
                       className="max-h-full max-w-full object-contain pointer-events-none"
                     />
                   ) : (
-                    <div className="text-xs text-slate-500">লোড হচ্ছে...</div>
+                    <div className="text-xs text-outline">লোড হচ্ছে...</div>
                   )}
                 </div>
 
-                {/* Bottom Page Actions */}
                 <div
-                  className="flex items-center justify-between w-full pt-2.5 px-1 border-t border-slate-800 mt-2 text-slate-400"
+                  className="flex items-center justify-between w-full pt-2 px-1 border-t border-surface-container mt-2 text-on-surface-variant"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => onMovePage(pageIdx, pageIdx - 1)}
                       disabled={pageIdx === 0}
-                      className="p-1 hover:text-blue-400 hover:bg-slate-800 rounded disabled:opacity-20 transition"
+                      className="p-1 hover:text-primary hover:bg-primary-tint rounded-full disabled:opacity-25 transition"
                       title="বামে নিন"
                     >
                       <ChevronLeft className="w-4 h-4" />
@@ -282,7 +279,7 @@ export default function PageOrganizerGrid({
                     <button
                       onClick={() => onMovePage(pageIdx, pageIdx + 1)}
                       disabled={pageIdx === pageCount - 1}
-                      className="p-1 hover:text-blue-400 hover:bg-slate-800 rounded disabled:opacity-20 transition"
+                      className="p-1 hover:text-primary hover:bg-primary-tint rounded-full disabled:opacity-25 transition"
                       title="ডানে নিন"
                     >
                       <ChevronRight className="w-4 h-4" />
@@ -292,7 +289,7 @@ export default function PageOrganizerGrid({
                   <button
                     onClick={() => onDeletePage(pageIdx)}
                     disabled={pageCount <= 1}
-                    className="p-1 hover:text-red-400 hover:bg-slate-800 rounded disabled:opacity-20 transition"
+                    className="p-1 hover:text-error hover:bg-error-container rounded-full disabled:opacity-25 transition"
                     title="পৃষ্ঠা মুছে ফেলুন"
                   >
                     <Trash2 className="w-4 h-4" />

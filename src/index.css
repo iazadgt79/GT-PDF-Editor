@@ -2,25 +2,31 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Custom dark scrollbar */
+body {
+  background-color: #F7FAF6;
+  color: #191C1A;
+  font-family: "Plus Jakarta Sans", "Hind Siliguri", "Segoe UI", sans-serif;
+}
+
+/* Custom studio light scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0f172a;
+  background: #F2F4F0;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #334155;
-  border-radius: 4px;
+  background: #BFC9C1;
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #6F7973;
 }
 
 .pdf-page-shadow {
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 12px 32px -6px rgba(0, 40, 26, 0.14), 0 4px 12px -4px rgba(0, 0, 0, 0.08);
 }

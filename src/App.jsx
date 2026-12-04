@@ -1186,30 +1186,37 @@ export default function App() {
 
   return (
     <div
-      className="flex flex-col h-screen w-screen bg-slate-900 text-slate-100 overflow-hidden font-sans relative"
+      className="flex flex-col h-screen w-screen bg-surface text-on-surface overflow-hidden font-body relative"
       onDragOver={(e) => e.preventDefault()}
       onDrop={handleDrop}
     >
-      {/* Top Application Navigation Bar */}
-      <div className="bg-slate-950 border-b border-slate-800 px-4 py-2 flex items-center justify-between text-xs select-none z-30">
-        <div className="flex items-center gap-4">
+      {/* Sticky Top Application Shell (Stitch Studio Header) */}
+      <header className="bg-surface-container-lowest border-b border-outline-variant px-4 sm:px-6 py-2.5 flex items-center justify-between text-xs select-none z-30">
+        <div className="flex items-center gap-5">
           <div
             onClick={() => setActiveView('dashboard')}
-            className="flex items-center gap-2 cursor-pointer group"
+            className="flex items-center gap-2.5 cursor-pointer group shrink-0"
           >
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-white shadow-md shadow-blue-500/20 group-hover:scale-105 transition">
+            <div className="w-9 h-9 rounded-xl bg-primary text-on-primary flex items-center justify-center shadow-sm group-hover:bg-primary-container transition-colors">
               <Zap className="w-4 h-4 fill-white" />
             </div>
-            <span className="font-bold text-slate-100 text-sm tracking-wide">
-              GT PDF <span className="text-blue-400 font-semibold">Editor</span>
-            </span>
+            <div className="flex flex-col">
+              <span className="font-headline font-semibold text-on-surface text-[16px] leading-tight">
+                GT PDF Editor
+              </span>
+              <span className="font-label text-[10px] font-semibold text-on-surface-variant tracking-wider">
+                v2.4 · LOCAL STUDIO
+              </span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1 bg-slate-900/90 p-1 rounded-xl border border-slate-800/80">
+          <div className="flex items-center gap-1 bg-surface-container-low p-1 rounded-full border border-outline-variant">
             <button
               onClick={() => setActiveView('dashboard')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition text-xs ${
-                activeView === 'dashboard' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400 hover:text-white hover:bg-slate-800'
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-semibold transition-colors text-xs ${
+                activeView === 'dashboard'
+                  ? 'bg-primary text-on-primary shadow-sm'
+                  : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
@@ -1218,8 +1225,10 @@ export default function App() {
 
             <button
               onClick={() => (pdfBytes ? setActiveView('editor') : handleOpenPdf('editor'))}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition text-xs ${
-                activeView === 'editor' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400 hover:text-white hover:bg-slate-800'
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-semibold transition-colors text-xs ${
+                activeView === 'editor'
+                  ? 'bg-primary text-on-primary shadow-sm'
+                  : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
               <FileEdit className="w-3.5 h-3.5" />
@@ -1228,8 +1237,10 @@ export default function App() {
 
             <button
               onClick={() => (pdfBytes ? setActiveView('organizer') : handleOpenPdf('organizer'))}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition text-xs ${
-                activeView === 'organizer' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400 hover:text-white hover:bg-slate-800'
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-semibold transition-colors text-xs ${
+                activeView === 'organizer'
+                  ? 'bg-primary text-on-primary shadow-sm'
+                  : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
               <Copy className="w-3.5 h-3.5" />
@@ -1244,20 +1255,20 @@ export default function App() {
             <>
               <button
                 onClick={() => openModalWithBakedBytes(setIsCompressModalOpen)}
-                className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-semibold"
+                className="hidden sm:flex items-center gap-1 px-3 py-1.5 rounded-full bg-surface-container-low hover:bg-primary-tint text-on-surface-variant hover:text-on-primary-tint border border-outline-variant text-xs font-semibold transition-colors"
               >
                 <span>কম্প্রেস</span>
               </button>
               <button
                 onClick={() => setIsSplitModalOpen(true)}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/30 text-xs font-semibold"
+                className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-surface-container-low hover:bg-primary-tint text-on-surface-variant hover:text-on-primary-tint border border-outline-variant text-xs font-semibold transition-colors"
               >
                 <Scissors className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">স্প্লিট</span>
               </button>
               <button
                 onClick={handleQuickSavePdf}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition shadow-lg shadow-emerald-600/30 text-xs active:scale-95"
+                className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-primary hover:bg-primary-container text-on-primary font-semibold transition-colors shadow-sm text-xs active:scale-95"
               >
                 <Zap className="w-3.5 h-3.5 fill-white" />
                 <span>কুইক সেভ</span>
@@ -1266,18 +1277,18 @@ export default function App() {
           ) : (
             <button
               onClick={() => handleOpenPdf('editor')}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold transition shadow-md text-xs"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary hover:bg-primary-container text-on-primary font-semibold transition-colors shadow-sm text-xs"
             >
               <FileUp className="w-3.5 h-3.5" />
               <span>পিডিএফ ওপেন করুন</span>
             </button>
           )}
         </div>
-      </div>
+      </header>
 
       {/* Multi-Tab Document Bar */}
       {tabs.length > 0 && (
-        <div className="bg-slate-900 border-b border-slate-800 px-3 py-1 flex items-center gap-1.5 overflow-x-auto select-none z-20">
+        <div className="bg-surface-container-low border-b border-outline-variant px-4 py-1.5 flex items-center gap-1.5 overflow-x-auto select-none z-20">
           {tabs.map((tab) => {
             const isActive = tab.id === activeTabId;
             return (
@@ -1287,20 +1298,20 @@ export default function App() {
                   setActiveTabId(tab.id);
                   if (activeView === 'dashboard') setActiveView('editor');
                 }}
-                className={`group flex items-center gap-2 px-3 py-1 rounded-lg text-xs cursor-pointer transition max-w-[220px] border ${
+                className={`group flex items-center gap-2 px-3 py-1 rounded-full text-xs cursor-pointer transition max-w-[230px] border ${
                   isActive
-                    ? 'bg-slate-800 border-blue-500/60 text-white font-semibold shadow'
-                    : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                    ? 'bg-surface-container-lowest border-primary text-on-surface font-semibold shadow-sm'
+                    : 'bg-surface-container/60 border-transparent text-on-surface-variant hover:text-on-surface hover:bg-surface-container-lowest/70'
                 }`}
               >
-                <FileText className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-blue-400' : 'text-slate-500'}`} />
+                <FileText className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-primary' : 'text-outline'}`} />
                 <span className="truncate">{tab.fileName}</span>
                 {tab.hasUnsavedChanges && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0" title="আনসেভড পরিবর্তন" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-secondary flex-shrink-0" title="আনসেভড পরিবর্তন" />
                 )}
                 <button
                   onClick={(e) => handleCloseTab(e, tab.id)}
-                  className="p-0.5 rounded hover:bg-slate-700 text-slate-400 hover:text-white"
+                  className="p-0.5 rounded-full hover:bg-surface-container text-outline hover:text-on-surface"
                   title="ট্যাব বন্ধ করুন"
                 >
                   <X className="w-3 h-3" />
@@ -1310,7 +1321,7 @@ export default function App() {
           })}
           <button
             onClick={() => handleOpenPdf('editor')}
-            className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-slate-400 hover:text-white hover:bg-slate-800 transition flex-shrink-0"
+            className="flex items-center gap-1 p-1.5 rounded-full text-xs text-on-surface-variant hover:text-primary hover:bg-surface-container-lowest border border-transparent hover:border-outline-variant transition flex-shrink-0"
             title="নতুন ট্যাবে আরেকটি পিডিএফ খুলুন"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -1320,27 +1331,27 @@ export default function App() {
 
       {/* Saving Overlay Spinner */}
       {isSaving && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center">
-          <div className="bg-slate-800 border border-slate-700 px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-3">
-            <Loader2 className="w-6 h-6 text-blue-400 animate-spin" />
-            <span className="text-sm font-medium text-slate-200">পিডিএফ প্রসেস ও সংরক্ষণ করা হচ্ছে...</span>
+        <div className="fixed inset-0 z-50 bg-on-surface/30 backdrop-blur-sm flex items-center justify-center">
+          <div className="bg-surface-container-lowest border border-outline-variant px-6 py-4 rounded-2xl shadow-xl flex items-center gap-3">
+            <Loader2 className="w-5 h-5 text-primary animate-spin" />
+            <span className="text-sm font-semibold text-on-surface">পিডিএফ প্রসেস ও সংরক্ষণ করা হচ্ছে...</span>
           </div>
         </div>
       )}
 
       {/* Prominent Saved Notification Card */}
       {savedFileBanner && (
-        <div className="fixed top-20 right-6 z-50 bg-slate-800/95 border-2 border-emerald-500 text-white p-4 rounded-2xl shadow-2xl flex flex-col gap-2.5 max-w-lg backdrop-blur">
+        <div className="fixed top-20 right-6 z-50 bg-surface-container-lowest border-2 border-primary text-on-surface p-4 rounded-2xl shadow-xl flex flex-col gap-2.5 max-w-lg">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
+            <div className="flex items-center gap-2 text-primary font-bold text-sm">
               <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
               <span>{savedFileBanner.msg}</span>
             </div>
-            <button onClick={() => setSavedFileBanner(null)} className="text-slate-400 hover:text-white p-1">
+            <button onClick={() => setSavedFileBanner(null)} className="text-outline hover:text-on-surface p-1">
               <X className="w-4 h-4" />
             </button>
           </div>
-          <p className="text-xs text-slate-300 font-mono bg-slate-900/80 px-2.5 py-1.5 rounded-lg border border-slate-700/60 break-all select-all">
+          <p className="text-xs text-on-surface-variant font-label bg-surface-container-low px-2.5 py-1.5 rounded-lg border border-outline-variant break-all select-all">
             {savedFileBanner.path}
           </p>
           <div className="flex items-center gap-2 pt-1">
@@ -1348,23 +1359,23 @@ export default function App() {
               <>
                 <button
                   onClick={() => window.electronAPI.openFileInSystem(savedFileBanner.path)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-xs font-semibold text-white shadow"
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 bg-primary hover:bg-primary-container rounded-full text-xs font-semibold text-on-primary shadow-sm"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   <span>ফাইলটি খুলুন</span>
                 </button>
                 <button
                   onClick={() => window.electronAPI.showInFolder(savedFileBanner.path)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg text-xs font-medium text-slate-200 border border-slate-600"
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 bg-surface-container-low hover:bg-surface-container rounded-full text-xs font-semibold text-on-surface border border-outline-variant"
                 >
-                  <Folder className="w-3.5 h-3.5 text-amber-400" />
+                  <Folder className="w-3.5 h-3.5 text-secondary" />
                   <span>ফোল্ডার দেখুন</span>
                 </button>
               </>
             )}
             <button
               onClick={() => setSavedFileBanner(null)}
-              className="ml-auto text-xs text-slate-400 hover:text-white px-2 py-1"
+              className="ml-auto text-xs font-semibold text-on-surface-variant hover:text-primary px-2 py-1"
             >
               ঠিক আছে
             </button>
@@ -1449,19 +1460,23 @@ export default function App() {
           />
 
           {/* Status Bar */}
-          <div className="bg-slate-950/80 border-b border-slate-800 px-4 py-1 text-[11px] text-slate-400 flex items-center justify-between">
+          <div className="bg-surface-container-low border-b border-outline-variant px-4 py-1 text-[11px] text-on-surface-variant flex items-center justify-between">
             <div className="flex items-center gap-2 truncate">
-              <span className="font-semibold text-slate-200 truncate">{fileName}</span>
+              <span className="font-semibold text-on-surface truncate">{fileName}</span>
               <span>•</span>
               {currentTool === 'editText' ? (
-                <span className="text-amber-300 flex items-center gap-1 font-medium">
+                <span className="text-primary flex items-center gap-1 font-semibold">
                   <Edit3 className="w-3 h-3" /> ওভারলে এডিট: লেখার উপর ক্লিক করে নতুন লেখা বসান (সিকিউরিটি রিড্যাকশনের জন্য নয়)।
+                </span>
+              ) : currentTool === 'redact' ? (
+                <span className="text-error font-semibold">
+                  স্থায়ী রিড্যাক্ট: গোপন লেখার উপর কালো বক্স আঁকুন — সেভ করলে নিচের টেক্সট স্থায়ীভাবে মুছে যাবে।
                 </span>
               ) : (
                 <span>শর্টকাট: Ctrl+S সেভ • Ctrl+F খুঁজুন • Ctrl+Z/Y আনডু/রিডু • Ctrl+P প্রিন্ট</span>
               )}
             </div>
-            <div className="flex-shrink-0 text-slate-500 text-[10px] hidden md:block">
+            <div className="flex-shrink-0 text-on-surface-variant font-label text-[10px] hidden md:block">
               পৃষ্ঠা {currentPage} / {pageCount}
             </div>
           </div>
@@ -1512,26 +1527,26 @@ export default function App() {
           </div>
         </div>
       ) : (
-        <div className="flex-1 flex flex-col items-center justify-center p-8 bg-gradient-to-b from-slate-900 to-slate-950">
-          <div className="max-w-md w-full bg-slate-800/80 border border-slate-700/80 rounded-2xl p-8 flex flex-col items-center text-center shadow-2xl">
-            <div className="w-16 h-16 rounded-2xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400 mb-5">
+        <div className="flex-1 flex flex-col items-center justify-center p-8 bg-surface">
+          <div className="max-w-md w-full bg-surface-container-lowest border border-outline-variant rounded-2xl p-8 flex flex-col items-center text-center shadow-sm">
+            <div className="w-16 h-16 rounded-2xl bg-primary-tint text-on-primary-tint flex items-center justify-center mb-5">
               <FileUp className="w-8 h-8" />
             </div>
-            <h2 className="text-xl font-bold text-white mb-2">GT PDF Editor</h2>
-            <p className="text-sm text-slate-400 mb-6">যেকোনো পিডিএফ ফাইল ড্র্যাগ করে ছেড়ে দিন অথবা নিচের বাটন চাপুন।</p>
+            <h2 className="font-headline text-xl font-bold text-on-surface mb-2">GT PDF Editor</h2>
+            <p className="text-sm text-on-surface-variant mb-6">যেকোনো পিডিএফ ফাইল ড্র্যাগ করে ছেড়ে দিন অথবা নিচের বাটন চাপুন।</p>
             <div className="flex flex-col gap-3 w-full">
               <button
                 onClick={() => handleOpenPdf('editor')}
-                className="flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium shadow-lg"
+                className="flex items-center justify-center gap-2 w-full py-3 px-4 rounded-full bg-primary hover:bg-primary-container text-on-primary font-semibold shadow-sm transition-colors"
               >
                 <FileUp className="w-4 h-4" />
                 <span>পিডিএফ ফাইল ওপেন করুন</span>
               </button>
               <button
                 onClick={handleCreateSamplePdf}
-                className="flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl bg-slate-700/70 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-600/50"
+                className="flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-full bg-surface-container-low hover:bg-surface-container text-on-surface text-xs font-semibold border border-outline-variant transition-colors"
               >
-                <Sparkles className="w-4 h-4 text-amber-400" />
+                <Sparkles className="w-4 h-4 text-secondary" />
                 <span>স্যাম্পল ডেমো পেজ তৈরি করুন</span>
               </button>
             </div>

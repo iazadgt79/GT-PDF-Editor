@@ -22,8 +22,6 @@ import {
   Redo2,
   Maximize,
   StretchHorizontal,
-  LayoutGrid,
-  Scissors,
   ImagePlus,
   Stamp,
   Search,
@@ -39,8 +37,6 @@ export default function Toolbar({
   setColor,
   fontSize,
   onFontSizeChange,
-  strokeWidth,
-  setStrokeWidth,
   zoom,
   setZoom,
   onFitPage,
@@ -64,15 +60,13 @@ export default function Toolbar({
   canRedo,
   hasForms,
   onToggleForms,
-  showFormsModal,
-  onGoToOrganizer,
-  onOpenSplit
+  showFormsModal
 }) {
   const tools = [
     { id: 'select', label: 'সিলেক্ট', icon: MousePointer },
     { id: 'editText', label: 'লেখা এডিট', icon: FileEdit, highlight: true },
     { id: 'whiteout', label: 'হোয়াইটআউট', icon: Eraser },
-    { id: 'redact', label: 'রিড্যাক্ট (স্থায়ী)', icon: EyeOff },
+    { id: 'redact', label: 'রিড্যাক্ট (স্থায়ী)', icon: EyeOff, danger: true },
     { id: 'text', label: 'নতুন টেক্সট', icon: Type },
     { id: 'pen', label: 'পেন', icon: Pen },
     { id: 'highlighter', label: 'হাইলাইটার', icon: Highlighter },
@@ -82,39 +76,39 @@ export default function Toolbar({
   ];
 
   const colors = [
-    { label: 'কালো', value: '#0f172a' },
-    { label: 'লাল', value: '#ef4444' },
-    { label: 'নীল', value: '#2563eb' },
-    { label: 'সবুজ', value: '#10b981' },
+    { label: 'কালো', value: '#191C1A' },
+    { label: 'সবুজ', value: '#004831' },
+    { label: 'লাল', value: '#BA1A1A' },
+    { label: 'নীল', value: '#1d4ed8' },
+    { label: 'কমলা', value: '#9B4500' },
     { label: 'হলুদ', value: '#f59e0b' },
-    { label: 'সাদা', value: '#ffffff' },
   ];
 
   return (
-    <header className="bg-slate-800 border-b border-slate-700 px-3 py-2 flex flex-wrap items-center justify-between text-slate-200 select-none shadow-md z-20 gap-2">
+    <header className="bg-surface-container-lowest border-b border-outline-variant px-3 py-2 flex flex-wrap items-center justify-between text-on-surface select-none z-20 gap-2">
       {/* File & Page Navigation */}
       <div className="flex items-center gap-1.5">
         <button
           onClick={onOpenPdf}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-medium text-white transition shadow"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface border border-outline-variant transition"
           title="পিডিএফ ফাইল ওপেন করুন (Ctrl+O)"
         >
-          <FolderOpen className="w-3.5 h-3.5 text-blue-400" />
+          <FolderOpen className="w-3.5 h-3.5 text-primary" />
           <span className="hidden sm:inline">ওপেন</span>
         </button>
 
         <button
           onClick={onQuickSavePdf}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition shadow-lg shadow-emerald-600/30 active:scale-95"
-          title="১-ক্লিকে সরাসরি ডাউনলোড ফোল্ডারে সেভ করুন (Ctrl+S)"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary hover:bg-primary-container text-xs font-semibold text-on-primary transition shadow-sm active:scale-95"
+          title="১-ক্লিকে সরাসরি ডাউনলোড ফোল্ডারে সেভ করুন"
         >
-          <Zap className="w-3.5 h-3.5 fill-emerald-200 text-emerald-200" />
+          <Zap className="w-3.5 h-3.5 fill-white" />
           <span>কুইক সেভ</span>
         </button>
 
         <button
           onClick={onSavePdf}
-          className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-medium text-white transition shadow shadow-blue-600/30"
+          className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-primary-tint hover:bg-surface-variant text-xs font-semibold text-on-primary-tint transition"
           title="পছন্দের লোকেশনে সেভ করুন (Save As)"
         >
           <Save className="w-3.5 h-3.5" />
@@ -124,52 +118,51 @@ export default function Toolbar({
         {onPrintPdf && (
           <button
             onClick={onPrintPdf}
-            className="p-1.5 rounded-lg bg-slate-700/80 hover:bg-slate-600 text-slate-200 transition"
+            className="p-1.5 rounded-full bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface border border-outline-variant transition"
             title="প্রিন্ট করুন (Ctrl+P)"
           >
             <Printer className="w-3.5 h-3.5" />
           </button>
         )}
 
-        <div className="h-5 w-px bg-slate-700 mx-0.5 hidden sm:block" />
+        <div className="h-5 w-px bg-outline-variant mx-0.5 hidden sm:block" />
 
         {/* Page Nav */}
-        <div className="flex items-center gap-0.5 bg-slate-900/80 rounded-lg px-1.5 py-1 border border-slate-700/60">
+        <div className="flex items-center gap-0.5 bg-surface-container-low rounded-full px-2 py-1 border border-outline-variant">
           <button
             onClick={onPrevPage}
             disabled={currentPage <= 1}
-            className="p-0.5 hover:text-white disabled:opacity-30 rounded"
+            className="p-0.5 hover:text-primary disabled:opacity-30 rounded-full"
             title="আগের পৃষ্ঠা"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
           </button>
-          <span className="text-[11px] text-slate-300 font-mono px-1">
+          <span className="text-[11px] text-on-surface font-label font-semibold px-1">
             {currentPage}/{pageCount || 1}
           </span>
           <button
             onClick={onNextPage}
             disabled={currentPage >= pageCount}
-            className="p-0.5 hover:text-white disabled:opacity-30 rounded"
+            className="p-0.5 hover:text-primary disabled:opacity-30 rounded-full"
             title="পরবর্তী পৃষ্ঠা"
           >
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {/* Quick Search */}
         {onToggleSearch && (
           <button
             onClick={onToggleSearch}
-            className="p-1.5 rounded-lg bg-slate-900/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/60 transition"
+            className="p-1.5 rounded-full bg-surface-container-low hover:bg-primary-tint text-on-surface-variant hover:text-primary border border-outline-variant transition"
             title="ডকুমেন্টে খুঁজুন (Ctrl+F)"
           >
-            <Search className="w-3.5 h-3.5 text-blue-400" />
+            <Search className="w-3.5 h-3.5" />
           </button>
         )}
       </div>
 
       {/* Editing Tools */}
-      <div className="flex items-center gap-1 bg-slate-900/90 rounded-xl p-1 border border-slate-700/80">
+      <div className="flex items-center gap-1 bg-surface-container-low rounded-full p-1 border border-outline-variant">
         {tools.map((tool) => {
           const Icon = tool.icon;
           const isActive = currentTool === tool.id;
@@ -178,12 +171,12 @@ export default function Toolbar({
               key={tool.id}
               onClick={() => setCurrentTool(tool.id)}
               title={tool.label}
-              className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium transition ${
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${
                 isActive
-                  ? tool.highlight
-                    ? 'bg-amber-600 text-white shadow'
-                    : 'bg-blue-600 text-white shadow'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                  ? tool.danger
+                    ? 'bg-error text-on-error shadow-sm'
+                    : 'bg-primary text-on-primary shadow-sm'
+                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -192,23 +185,21 @@ export default function Toolbar({
           );
         })}
 
-        <div className="h-4 w-px bg-slate-700 mx-0.5" />
+        <div className="h-4 w-px bg-outline-variant mx-0.5" />
 
-        {/* Signature */}
         <button
           onClick={onOpenSignatureModal}
-          className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-emerald-400 hover:bg-slate-800 hover:text-emerald-300 transition"
+          className="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold text-primary hover:bg-primary-tint transition"
           title="ডিজিটাল স্বাক্ষর যোগ করুন"
         >
           <PenTool className="w-3.5 h-3.5" />
           <span className="hidden xl:inline">স্বাক্ষর</span>
         </button>
 
-        {/* Image/Logo Insert */}
         {onInsertImage && (
           <button
             onClick={onInsertImage}
-            className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-cyan-400 hover:bg-slate-800 hover:text-cyan-300 transition"
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold text-on-surface-variant hover:text-primary hover:bg-primary-tint transition"
             title="ছবি বা লোগো ইনসার্ট করুন"
           >
             <ImagePlus className="w-3.5 h-3.5" />
@@ -216,24 +207,22 @@ export default function Toolbar({
           </button>
         )}
 
-        {/* Stamp */}
         {onOpenStampModal && (
           <button
             onClick={onOpenStampModal}
-            className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-rose-400 hover:bg-slate-800 hover:text-rose-300 transition"
-            title="স্ট্যাম্প বসান (APPROVED / PAID / CONFIDENTIAL)"
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold text-secondary hover:bg-secondary-container/60 transition"
+            title="স্ট্যাম্প বসান"
           >
             <Stamp className="w-3.5 h-3.5" />
             <span className="hidden xl:inline">স্ট্যাম্প</span>
           </button>
         )}
 
-        {/* OCR */}
         {onOpenOcrModal && (
           <button
             onClick={onOpenOcrModal}
-            className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-amber-400 hover:bg-slate-800 hover:text-amber-300 transition"
-            title="অফলাইন বাংলা/ইংরেজি OCR (স্ক্যান থেকে টেক্সট)"
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold text-secondary hover:bg-secondary-container/60 transition"
+            title="বাংলা/ইংরেজি OCR"
           >
             <ScanText className="w-3.5 h-3.5" />
             <span className="hidden xl:inline">OCR</span>
@@ -243,10 +232,8 @@ export default function Toolbar({
         {hasForms && (
           <button
             onClick={onToggleForms}
-            className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium transition ${
-              showFormsModal
-                ? 'bg-purple-600 text-white'
-                : 'text-purple-400 hover:bg-slate-800'
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold transition ${
+              showFormsModal ? 'bg-primary text-on-primary' : 'text-primary hover:bg-primary-tint'
             }`}
             title="ইন্টারেক্টিভ ফর্ম পূরণ করুন"
           >
@@ -257,83 +244,69 @@ export default function Toolbar({
 
       {/* Style, Undo/Redo, & Zoom */}
       <div className="flex items-center gap-1.5">
-        {/* Colors */}
-        <div className="flex items-center gap-1 bg-slate-900/80 rounded-lg px-2 py-1.5 border border-slate-700/60">
+        <div className="flex items-center gap-1 bg-surface-container-low rounded-full px-2.5 py-1.5 border border-outline-variant">
           {colors.map((c) => (
             <button
               key={c.value}
               onClick={() => setColor(c.value)}
               title={c.label}
               className={`w-3.5 h-3.5 rounded-full border transition transform ${
-                color === c.value ? 'scale-125 border-white ring-1 ring-blue-400' : 'border-slate-600'
+                color === c.value ? 'scale-125 border-on-surface ring-2 ring-primary/40' : 'border-outline-variant'
               }`}
               style={{ backgroundColor: c.value }}
             />
           ))}
         </div>
 
-        {/* Font Size Stepper */}
-        <div className="flex items-center gap-1 bg-slate-900/80 rounded-lg px-1.5 py-1 border border-slate-700/60">
+        <div className="flex items-center gap-0.5 bg-surface-container-low rounded-full px-1.5 py-1 border border-outline-variant">
           <button
             onClick={() => onFontSizeChange(Math.max(8, Number(fontSize) - 2))}
-            className="w-5 h-5 flex items-center justify-center rounded hover:bg-slate-700 text-xs font-bold"
+            className="w-5 h-5 flex items-center justify-center rounded-full hover:bg-surface-container text-xs font-bold"
             title="ফন্ট ছোট (-2)"
           >
             -
           </button>
-          <span className="text-[11px] font-mono text-blue-300 min-w-[26px] text-center">
+          <span className="text-[11px] font-label font-semibold text-primary min-w-[26px] text-center">
             {fontSize}
           </span>
           <button
             onClick={() => onFontSizeChange(Math.min(96, Number(fontSize) + 2))}
-            className="w-5 h-5 flex items-center justify-center rounded hover:bg-slate-700 text-xs font-bold"
+            className="w-5 h-5 flex items-center justify-center rounded-full hover:bg-surface-container text-xs font-bold"
             title="ফন্ট বড় (+2)"
           >
             +
           </button>
         </div>
 
-        {/* Undo & Redo */}
-        <div className="flex items-center gap-0.5 bg-slate-900/80 rounded-lg p-1 border border-slate-700/60">
-          <button
-            onClick={onUndo}
-            disabled={!canUndo}
-            className="p-1 rounded hover:bg-slate-700 disabled:opacity-30 transition"
-            title="আনডু (Ctrl+Z)"
-          >
+        <div className="flex items-center gap-0.5 bg-surface-container-low rounded-full p-1 border border-outline-variant">
+          <button onClick={onUndo} disabled={!canUndo} className="p-1 rounded-full hover:bg-surface-container disabled:opacity-30 transition" title="আনডু (Ctrl+Z)">
             <Undo2 className="w-3.5 h-3.5" />
           </button>
-          <button
-            onClick={onRedo}
-            disabled={!canRedo}
-            className="p-1 rounded hover:bg-slate-700 disabled:opacity-30 transition"
-            title="রিডু (Ctrl+Y)"
-          >
+          <button onClick={onRedo} disabled={!canRedo} className="p-1 rounded-full hover:bg-surface-container disabled:opacity-30 transition" title="রিডু (Ctrl+Y)">
             <Redo2 className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {/* Fit & Zoom */}
-        <div className="flex items-center gap-0.5 bg-slate-900/80 rounded-lg p-1 border border-slate-700/60">
-          <button onClick={onFitPage} className="p-1 hover:bg-slate-800 rounded text-blue-400" title="পুরো পেজ ফিট">
+        <div className="flex items-center gap-0.5 bg-surface-container-low rounded-full p-1 border border-outline-variant">
+          <button onClick={onFitPage} className="p-1 hover:bg-surface-container rounded-full text-primary" title="পুরো পেজ ফিট">
             <Maximize className="w-3.5 h-3.5" />
           </button>
-          <button onClick={onFitWidth} className="p-1 hover:bg-slate-800 rounded text-emerald-400" title="প্রস্থে ফিট">
+          <button onClick={onFitWidth} className="p-1 hover:bg-surface-container rounded-full text-primary" title="প্রস্থে ফিট">
             <StretchHorizontal className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => setZoom((z) => Math.max(0.3, Number((z - 0.1).toFixed(2))))}
-            className="p-1 hover:text-white rounded"
+            className="p-1 hover:bg-surface-container rounded-full"
             title="জুম আউট"
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
-          <span className="text-[11px] font-mono px-1 min-w-[36px] text-center text-slate-300">
+          <span className="text-[11px] font-label font-semibold px-1 min-w-[38px] text-center text-on-surface">
             {Math.round(zoom * 100)}%
           </span>
           <button
             onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.1).toFixed(2))))}
-            className="p-1 hover:text-white rounded"
+            className="p-1 hover:bg-surface-container rounded-full"
             title="জুম ইন"
           >
             <ZoomIn className="w-3.5 h-3.5" />

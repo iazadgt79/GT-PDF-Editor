@@ -456,7 +456,7 @@ export default function PdfCanvasViewer({
   return (
     <div
       ref={containerRef}
-      className="flex-1 overflow-auto bg-slate-950 p-6 relative select-none"
+      className="flex-1 overflow-auto bg-surface-container p-6 relative select-none"
       onClick={() => {
         setSelectedAnnotId(null);
         if (editingItem) commitEditing();
@@ -466,10 +466,10 @@ export default function PdfCanvasViewer({
       {isSearchOpen && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="fixed top-28 right-8 z-40 w-80 bg-slate-800/95 border border-slate-600 rounded-2xl shadow-2xl p-3 backdrop-blur flex flex-col gap-2"
+          className="fixed top-28 right-8 z-40 w-80 bg-surface-container-lowest border border-outline-variant rounded-2xl shadow-xl p-3 flex flex-col gap-2 text-on-surface"
         >
           <div className="flex items-center gap-2">
-            <Search className="w-4 h-4 text-blue-400 flex-shrink-0" />
+            <Search className="w-4 h-4 text-primary flex-shrink-0" />
             <input
               type="text"
               autoFocus
@@ -480,52 +480,50 @@ export default function PdfCanvasViewer({
                 if (e.key === 'Escape') onCloseSearch();
               }}
               placeholder="ডকুমেন্টে টেক্সট খুঁজুন (Enter)..."
-              className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-blue-500"
+              className="flex-1 bg-surface-container-low border border-outline-variant rounded-full px-3 py-1.5 text-xs text-on-surface outline-none focus:border-primary"
             />
             <button
               onClick={onRunSearch}
-              className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold"
+              className="px-3 py-1.5 bg-primary hover:bg-primary-container text-on-primary rounded-full text-xs font-semibold"
             >
               খুঁজুন
             </button>
-            <button onClick={onCloseSearch} className="text-slate-400 hover:text-white p-1">
+            <button onClick={onCloseSearch} className="text-outline hover:text-on-surface p-1">
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          {isSearching && (
-            <div className="text-[11px] text-blue-300 px-1">সার্চ করা হচ্ছে...</div>
-          )}
+          {isSearching && <div className="text-[11px] text-primary px-1">সার্চ করা হচ্ছে...</div>}
 
           {!isSearching && searchResults && searchResults.length > 0 && (
-            <div className="max-h-56 overflow-y-auto space-y-1.5 pt-1 border-t border-slate-700">
-              <div className="text-[10px] text-slate-400 px-1">
-                মোট {searchResults.reduce((sum, r) => sum + r.count, 0)}টি মিল পাওয়া গেছে ({searchResults.length}টি পৃষ্ঠায়):
+            <div className="max-h-56 overflow-y-auto space-y-1.5 pt-1 border-t border-outline-variant">
+              <div className="text-[10px] text-on-surface-variant px-1">
+                মোট {searchResults.reduce((sum, r) => sum + r.count, 0)}টি মিল ({searchResults.length}টি পৃষ্ঠায়):
               </div>
               {searchResults.map((res) => (
                 <button
                   key={res.pageNum}
                   onClick={() => onJumpToPage(res.pageNum)}
-                  className={`w-full text-left p-2 rounded-lg border text-xs transition flex flex-col gap-0.5 ${
+                  className={`w-full text-left p-2 rounded-xl border text-xs transition flex flex-col gap-0.5 ${
                     currentPage === res.pageNum
-                      ? 'bg-blue-600/20 border-blue-500/50 text-white'
-                      : 'bg-slate-900/70 border-slate-700/60 text-slate-300 hover:bg-slate-700/70'
+                      ? 'bg-primary-tint border-primary text-on-primary-tint'
+                      : 'bg-surface-container-low border-outline-variant/60 text-on-surface hover:bg-surface-container'
                   }`}
                 >
-                  <div className="flex items-center justify-between font-semibold text-[11px] text-blue-400">
+                  <div className="flex items-center justify-between font-semibold text-[11px] text-primary">
                     <span>পৃষ্ঠা {res.pageNum}</span>
-                    <span className="flex items-center gap-0.5 text-[10px] text-slate-400">
+                    <span className="flex items-center gap-0.5 text-[10px] text-on-surface-variant">
                       {res.count}টি মিল <ChevronRight className="w-3 h-3" />
                     </span>
                   </div>
-                  <div className="text-[11px] text-slate-300 line-clamp-2">{res.snippet}</div>
+                  <div className="text-[11px] text-on-surface-variant line-clamp-2">{res.snippet}</div>
                 </button>
               ))}
             </div>
           )}
 
           {!isSearching && searchQuery && searchResults && searchResults.length === 0 && (
-            <div className="text-xs text-amber-300 px-1 pt-1 border-t border-slate-700">
+            <div className="text-xs text-secondary px-1 pt-1 border-t border-outline-variant">
               কোনো মিল পাওয়া যায়নি।
             </div>
           )}

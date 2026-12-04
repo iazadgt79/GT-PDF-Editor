@@ -81,7 +81,7 @@ function createWindow() {
     center: true,
     show: true,
     title: 'GT PDF Editor',
-    backgroundColor: '#0f172a',
+    backgroundColor: '#F7FAF6',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
