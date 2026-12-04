@@ -457,9 +457,12 @@ export default function PdfCanvasViewer({
     <div
       ref={containerRef}
       className="flex-1 overflow-auto bg-surface-container p-6 relative select-none"
-      onClick={() => {
-        setSelectedAnnotId(null);
-        if (editingItem) commitEditing();
+      onMouseDown={(e) => {
+        // Only deselect / commit when clicking outside the page & outside the active text editor
+        if (e.target === e.currentTarget || e.target.dataset?.backdrop === 'true') {
+          setSelectedAnnotId(null);
+          if (editingItem) commitEditing();
+        }
       }}
     >
       {/* Floating Ctrl+F Search Bar */}
@@ -538,7 +541,7 @@ export default function PdfCanvasViewer({
       )}
 
       {/* Outer wrapper ensuring full scrolling reach from top to bottom */}
-      <div className="min-w-full min-h-full flex flex-col items-center justify-start pb-20">
+      <div data-backdrop="true" className="min-w-full min-h-full flex flex-col items-center justify-start pb-20">
         <div
           className="relative bg-white pdf-page-shadow rounded transition-all"
           style={{
@@ -554,7 +557,10 @@ export default function PdfCanvasViewer({
               ? 'default'
               : 'crosshair'
           }}
-          onMouseDown={handleMouseDown}
+          onMouseDown={(e) => {
+            e.stopPropagation();
+            handleMouseDown(e);
+          }}
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
         >
@@ -572,6 +578,7 @@ export default function PdfCanvasViewer({
               {extractedTexts.map((item) => (
                 <div
                   key={item.id}
+                  onMouseDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
                     const sz = Number(item.fontSize) || Number(fontSize) || 16;
@@ -630,6 +637,7 @@ export default function PdfCanvasViewer({
                   top: `${Math.max(0, editingItem.y - 32)}px`,
                   minWidth: `${Math.max(editingItem.width || 180, 220)}px`
                 }}
+                onMouseDown={(e) => e.stopPropagation()}
                 onClick={(e) => e.stopPropagation()}
               >
                 {/* Floating Quick Formatting Controls */}
